@@ -1,5 +1,12 @@
 # Tomato Live implementation plan
 
+## Progress: authentication and evaluation actors completed 2026-12-23
+
+- Added bcrypt password hashes through migration `20261223090000_auth_password`, customer registration and login, HS256 JWT generation/verification, typed request context, current-user verification, role and ownership middleware, and consistent auth errors. Public registration is customer-only.
+- Added `EVAL_MODE`-gated `POST /api/eval/actors`, bulk PostgreSQL actor/profile creation, Redis GEO and heartbeat initialization, exact actor response shapes, and rollback/cleanup for partial failures. Rider and restaurant tokens carry profile IDs as actor IDs; customer actor IDs equal user IDs.
+- Added Swagger Bearer security and authentication/evaluation paths. Phase 4 in the user's requested naming corresponds to the auth/actors portion of the broader Phase 1 plan here; orders, payments, and dispatch remain pending.
+- Local PostgreSQL and Redis integration tests passed, including 100 riders and 300 customers. On 2026-12-23, `npm run build` passed, `npm run typecheck` passed, `npm run lint` passed, and `npm test` passed 5 suites/25 tests after the auth implementation. The auth migration applied successfully to local PostgreSQL.
+
 ## Scope and priority
 
 The mandatory goal is a deployable API and separate asynchronous worker satisfying M1–M7. G1 and G2 follow once mandatory behavior is verified. Batching, surge assignment, and rate limiting are separate bonus work. The repository initially contained only planning documents and `PROBLEM_STATEMENT.md`.

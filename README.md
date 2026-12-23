@@ -1,6 +1,6 @@
 # Tomato Live backend
 
-Phase 1 provides the backend foundation: an Express API, a separate BullMQ worker, PostgreSQL through Prisma, Redis through ioredis, structured logging, OpenAPI documentation, and a dependency-aware health endpoint. Business routes are planned in `ARCHITECTURE.md` and are not implemented yet.
+The backend currently provides the foundation plus customer authentication and an evaluation actor hook. Order, payment, and dispatch routes remain planned in `ARCHITECTURE.md`.
 
 ## Requirements
 
@@ -39,7 +39,7 @@ npm test
 npm run build
 ```
 
-Configuration is validated at startup. `DATABASE_URL` and `REDIS_URL` are required. `PORT`, `NODE_ENV`, and `LOG_LEVEL` have defaults. `ENABLE_EVAL_ACTORS` defaults to false; the evaluation route will be added in a later phase. Keep secrets in `.env` or deployment secret storage, never in Git.
+Configuration is validated at startup. `DATABASE_URL`, `REDIS_URL`, and a `JWT_SECRET` of at least 32 characters are required. `JWT_EXPIRES_IN_SECONDS` defaults to 3600. `EVAL_MODE` defaults to false and must be true on the evaluator deployment to expose `POST /api/eval/actors`. Keep secrets in `.env` or deployment secret storage, never in Git. Public registration creates only customers; evaluation actors have no password and use issued JWTs.
 
 ## Structure
 

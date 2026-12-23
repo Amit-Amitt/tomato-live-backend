@@ -3,13 +3,14 @@ import { parseEnvironment } from './env';
 const base = {
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
+  JWT_SECRET: 'test-secret-at-least-32-characters-long',
 };
 
 describe('environment validation', () => {
   it('applies defaults and converts types', () => {
-    expect(parseEnvironment({ ...base, PORT: '4000', ENABLE_EVAL_ACTORS: 'true' })).toMatchObject({
+    expect(parseEnvironment({ ...base, PORT: '4000', EVAL_MODE: 'true' })).toMatchObject({
       PORT: 4000,
-      ENABLE_EVAL_ACTORS: true,
+      EVAL_MODE: true,
       NODE_ENV: 'development',
     });
   });

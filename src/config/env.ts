@@ -21,7 +21,9 @@ export const envSchema = z.object({
       (value) => value.startsWith('redis://') || value.startsWith('rediss://'),
       'Must be a Redis URL',
     ),
-  ENABLE_EVAL_ACTORS: z
+  JWT_SECRET: z.string().min(32),
+  JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  EVAL_MODE: z
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),

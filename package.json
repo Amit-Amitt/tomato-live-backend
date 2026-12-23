@@ -29,10 +29,12 @@
   "homepage": "https://github.com/Amit-Amitt/tomato-live-backend#readme",
   "dependencies": {
     "@prisma/client": "6.16.2",
+    "bcrypt": "^6.0.0",
     "bullmq": "6.9.0",
     "dotenv": "16.6.1",
     "express": "5.1.0",
     "ioredis": "5.4.2",
+    "jsonwebtoken": "^9.0.3",
     "pino": "9.9.5",
     "pino-http": "10.5.0",
     "swagger-ui-express": "5.0.1",

@@ -6,13 +6,40 @@ import { openApiDocument } from './docs/openapi';
 import { healthRouter } from './modules/health/health.routes';
 import type { HealthChecks } from './modules/health/health.service';
 import { errorHandler, notFound } from './shared/errors';
+import type { PrismaClient } from '@prisma/client';
+import type Redis from 'ioredis';
+import { authRouter } from './modules/auth/auth.routes';
+import { evaluationRouter } from './modules/actors/eval.routes';
+import type { TokenConfig } from './modules/auth/auth.service';
 
-export function createApp(checks: HealthChecks, logger: Logger): Express {
+export type AppDependencies = {
+  prisma: PrismaClient;
+  redis: Redis;
+  tokens: TokenConfig;
+  evalMode: boolean;
+};
+
+export function createApp(
+  checks: HealthChecks,
+  logger: Logger,
+  dependencies?: AppDependencies,
+): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger, autoLogging: false }));
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter(checks));
+  if (dependencies) {
+    app.use(authRouter(dependencies.prisma, dependencies.tokens));
+    app.use(
+      evaluationRouter(
+        dependencies.prisma,
+        dependencies.redis,
+        dependencies.tokens,
+        dependencies.evalMode,
+      ),
+    );
+  }
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFound);
   app.use(errorHandler(logger));

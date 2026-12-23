@@ -19,6 +19,10 @@ export const notFound: RequestHandler = (_req, _res, next) => {
 
 export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (error: unknown, _req, res, _next) => {
+    if (error instanceof SyntaxError && 'status' in error && error.status === 400) {
+      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid JSON' } });
+      return;
+    }
     if (error instanceof ZodError) {
       res.status(400).json({
         error: { code: 'VALIDATION_ERROR', message: 'Invalid request', details: error.flatten() },

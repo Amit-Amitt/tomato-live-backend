@@ -5,6 +5,7 @@ This maps the full challenge to verification. Foundation and database constraint
 | ID | Requirement / contract | Verification |
 | --- | --- | --- |
 | M1 | Four JWT roles, ownership, validation, one error format | Supertest role matrix for protected routes; cross-customer/rider 403; expired/invalid token 401; malformed body/path 400; assert common error envelope. |
+| M1 implementation | Auth and evaluation actor phase | JWT signature, tamper, expiry, algorithm, registration/login, role/ownership middleware, eval flag and invalid inputs, exact response, repeated calls, capacity, token usability, Redis locations, and 100-rider/300-customer bulk creation are covered by `auth.test.ts` and `eval.integration.test.ts` against PostgreSQL/Redis. Later resource routes still need their own ownership tests. |
 | M2 | Legal transitions and cancellation | Table-driven service and API tests for each allowed/forbidden transition, wrong actor, terminal states, and simultaneous status updates. |
 | M2 | `POST /api/orders` idempotency | Same customer/key/body returns same order; changed body conflicts; missing key rejected; parallel requests create one order and one idempotency record. |
 | M3 | Five-second location pings, GEO, 60-second offline | Redis integration test for latest-position overwrite and nearest ordering; fake-clock freshness boundaries at 59/60/61 seconds; invalid coordinates and rider spoofing rejected. |

@@ -64,4 +64,13 @@ describe('foundation API', () => {
         error: { code: 'NOT_FOUND', message: 'Route not found' },
       });
   });
+
+  it('returns a validation envelope for malformed JSON', async () => {
+    const app = createApp({ postgres: async () => 1, redis: async () => 'PONG' }, logger);
+    await request(app)
+      .post('/missing')
+      .set('Content-Type', 'application/json')
+      .send('{bad-json')
+      .expect(400, { error: { code: 'VALIDATION_ERROR', message: 'Invalid JSON' } });
+  });
 });

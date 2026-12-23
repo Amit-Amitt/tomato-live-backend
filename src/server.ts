@@ -11,7 +11,14 @@ async function main(): Promise<void> {
   const logger = createLogger(env);
   const prisma = createPrismaClient();
   const redis = createRedisClient(env.REDIS_URL);
-  const server = createServer(createApp(createHealthChecks(prisma, redis), logger));
+  const server = createServer(
+    createApp(createHealthChecks(prisma, redis), logger, {
+      prisma,
+      redis,
+      tokens: { secret: env.JWT_SECRET, expiresInSeconds: env.JWT_EXPIRES_IN_SECONDS },
+      evalMode: env.EVAL_MODE,
+    }),
+  );
   let shuttingDown = false;
 
   const shutdown = async (signal: string) => {

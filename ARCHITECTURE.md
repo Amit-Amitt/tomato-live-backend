@@ -1,5 +1,11 @@
 # Proposed architecture and database design
 
+## Authentication and evaluation actors implemented 2026-12-23
+
+`POST /api/auth/register` accepts only customer email and password; the server assigns the CUSTOMER role and stores a bcrypt hash. `POST /api/auth/login` returns a signed HS256 JWT and public actor details. `GET /api/auth/me` verifies the token. Admins, restaurants, and riders require trusted provisioning; the evaluation hook creates token-only rider and restaurant identities with no password. JWTs contain the user UUID as `sub`, role, and the resource-facing `actorId` (Rider/Restaurant UUID or customer User UUID). Middleware checks signature, algorithm, issuer, audience, expiry, current user role, and linked actor ID against PostgreSQL on every protected request. `authorizeRoles` and `requireOwnership` are reusable for later routes.
+
+`POST /api/eval/actors` is available only when `EVAL_MODE=true`; otherwise it returns 404. It is intentionally unauthenticated in evaluation mode. A single PostgreSQL transaction bulk-inserts users, riders, and restaurants. Rider GEO positions and 60-second heartbeat keys are written through a reusable Redis utility before commit; failure rolls back the transaction and attempts Redis cleanup. Restaurant coordinates are randomized within roughly 0.005 degrees of the supplied point and clamped to valid bounds. Synthetic `.invalid` emails contain no personal data. Customer IDs are User UUIDs; rider and restaurant IDs are their respective profile UUIDs. Tokens are issued after successful completion. Evaluation mode should be enabled only in the evaluator deployment.
+
 ## Runtime
 
 One codebase produces two processes: an Express API and a BullMQ dispatch worker. PostgreSQL is authoritative. Redis holds GEO locations, heartbeat data, BullMQ queues, and Pub/Sub for live fanout. The API serves SSE. OpenAI SDK is used only by the support module. `/docs` serves the OpenAPI contract.
