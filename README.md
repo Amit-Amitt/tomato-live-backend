@@ -1,6 +1,6 @@
 # Tomato Live backend
 
-The backend currently provides the foundation plus customer authentication and an evaluation actor hook. Order, payment, and dispatch routes remain planned in `ARCHITECTURE.md`.
+The backend currently provides the foundation, customer authentication, evaluation actors, and order management. Payment webhook, dispatch, tracking, and support routes remain planned in `ARCHITECTURE.md`.
 
 ## Requirements
 
@@ -31,6 +31,7 @@ npm run start:worker
 ## Checks
 
 Start PostgreSQL and Redis with `docker compose up -d` before running the full test suite; database constraint tests use a real PostgreSQL connection and roll back their fixtures.
+Set `TEST_DATABASE_URL` to a separate migrated database before running Jest. The test setup rejects the development database path; it never resets development data. For local Compose, create `tomato_live_test` and run `DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy`.
 
 ```sh
 npm run typecheck
@@ -48,7 +49,8 @@ Configuration is validated at startup. `DATABASE_URL`, `REDIS_URL`, and a `JWT_S
 - `src/worker.ts`: independent BullMQ worker startup and graceful shutdown.
 - `src/config/`: Zod environment validation.
 - `src/infrastructure/`: Prisma, ioredis, BullMQ, and Pino adapters.
-- `src/modules/`: feature modules; only health is implemented so far.
+- `src/modules/`: health, auth, evaluation actors, and orders are implemented.
+- `src/modules/orders/`: order routes, state machine, transactions, idempotency, and integration tests.
 - `src/shared/`: shared HTTP errors.
 - `src/docs/`: OpenAPI document, expanded alongside actual routes.
 - `prisma/`: schema and migrations.

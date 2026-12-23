@@ -3,11 +3,71 @@ export const openApiDocument = {
   info: {
     title: 'Tomato Live API',
     version: '0.1.0',
-    description: 'Authentication and evaluation actor APIs.',
+    description:
+      'Authentication, evaluation actors, and order management. Monetary values are integer minor units.',
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     schemas: {
+      CreateOrder: {
+        type: 'object',
+        required: ['restaurant_id', 'items', 'delivery_lat', 'delivery_lng'],
+        additionalProperties: false,
+        properties: {
+          restaurant_id: { type: 'string', format: 'uuid' },
+          items: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              type: 'object',
+              required: ['name', 'quantity', 'unit_price'],
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string' },
+                quantity: { type: 'integer', minimum: 1, maximum: 100 },
+                unit_price: {
+                  type: 'integer',
+                  minimum: 0,
+                  description: 'Price in integer minor units',
+                },
+              },
+            },
+          },
+          delivery_lat: { type: 'number', minimum: -90, maximum: 90 },
+          delivery_lng: { type: 'number', minimum: -180, maximum: 180 },
+        },
+      },
+      Order: {
+        type: 'object',
+        required: [
+          'id',
+          'status',
+          'total',
+          'payment_status',
+          'items',
+          'restaurant',
+          'assignment',
+          'created_at',
+          'updated_at',
+        ],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          status: {
+            type: 'string',
+            enum: ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'],
+          },
+          total: { type: 'integer', description: 'Server-calculated total in integer minor units' },
+          payment_status: { type: 'string', enum: ['PENDING', 'SUCCEEDED', 'FAILED'] },
+          items: { type: 'array', items: { type: 'object' } },
+          restaurant: { type: 'object' },
+          assignment: { type: 'object', nullable: true },
+          delivery_lat: { type: 'number' },
+          delivery_lng: { type: 'number' },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+        },
+      },
       Actor: {
         type: 'object',
         required: ['id', 'token'],
@@ -38,6 +98,141 @@ export const openApiDocument = {
     },
   },
   paths: {
+    '/api/orders': {
+      post: {
+        summary: 'Create an order idempotently',
+        security: [{ bearerAuth: [] }],
+        description:
+          'CUSTOMER only. Same customer, key, and normalized body replays the stored 201 response. A different body with the same key returns 409. A pending payment is created atomically.',
+        parameters: [
+          {
+            name: 'Idempotency-Key',
+            in: 'header',
+            required: true,
+            schema: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 128,
+              pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]*$',
+            },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/CreateOrder' },
+              example: {
+                restaurant_id: '7ed2f107-987e-46c6-af47-c39352f08c70',
+                items: [{ name: 'Meal', quantity: 2, unit_price: 125 }],
+                delivery_lat: 22.3039,
+                delivery_lng: 70.8022,
+              },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Order created or replayed',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/Order' },
+                example: {
+                  id: '4d580171-9eb1-4a82-9fed-1afad2ef6226',
+                  status: 'PLACED',
+                  total: 250,
+                  payment_status: 'PENDING',
+                  items: [
+                    {
+                      id: '43f284b3-4ad5-47b2-8acc-79e841357e19',
+                      name: 'Meal',
+                      quantity: 2,
+                      unit_price: 125,
+                      line_total: 250,
+                    },
+                  ],
+                  restaurant: {
+                    id: '7ed2f107-987e-46c6-af47-c39352f08c70',
+                    name: 'Kitchen',
+                    lat: 22.3039,
+                    lng: 70.8022,
+                  },
+                  assignment: null,
+                  delivery_lat: 22.3039,
+                  delivery_lng: 70.8022,
+                  created_at: '2026-12-23T10:00:00.000Z',
+                  updated_at: '2026-12-23T10:00:00.000Z',
+                },
+              },
+            },
+          },
+          '400': { description: 'Invalid body or Idempotency-Key' },
+          '401': { description: 'Missing or invalid token' },
+          '403': { description: 'Customer role required' },
+          '404': { description: 'Restaurant not found' },
+          '409': { description: 'Idempotency conflict' },
+        },
+      },
+    },
+    '/api/orders/{id}': {
+      get: {
+        summary: 'Read an authorized order',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': {
+            description: 'Order detail',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Order' } } },
+          },
+          '401': { description: 'Missing or invalid token' },
+          '403': { description: 'Not the customer, owning restaurant, assigned rider, or admin' },
+          '404': { description: 'Order not found' },
+        },
+      },
+    },
+    '/api/orders/{id}/status': {
+      post: {
+        summary: 'Apply an authorized order state transition',
+        security: [{ bearerAuth: [] }],
+        description:
+          'PLACED → ACCEPTED (owning restaurant, verified successful payment) → READY (owning restaurant) → PICKED_UP → DELIVERED (assigned rider). Customer may cancel PLACED or ACCEPTED; owning restaurant or admin may cancel before PICKED_UP. Identical authorized retries return current state without a new history or outbox event.',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['status'],
+                additionalProperties: false,
+                properties: {
+                  status: {
+                    type: 'string',
+                    enum: ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'],
+                  },
+                },
+              },
+              example: { status: 'READY' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Updated or replayed order',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Order' } } },
+          },
+          '400': { description: 'Invalid path or body' },
+          '401': { description: 'Missing or invalid token' },
+          '403': { description: 'Role or ownership denied' },
+          '404': { description: 'Order not found' },
+          '409': { description: 'Illegal transition or successful payment required' },
+        },
+      },
+    },
     '/api/auth/register': {
       post: {
         summary: 'Register a customer',

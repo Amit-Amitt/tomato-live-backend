@@ -1,5 +1,11 @@
 # Tomato Live implementation plan
 
+## Progress: order management and idempotency completed 2026-12-23
+
+- Added a modular order route/controller/service/repository/schema/state-machine implementation for POST `/api/orders`, GET `/api/orders/:id`, and POST `/api/orders/:id/status`. Creation calculates minor-unit totals and commits items, pending payment, initial history, and the scoped idempotency record atomically. Status changes use order-row locking, payment gating, ownership rules, history, and a READY outbox intent.
+- Added migration `20261223110000_order_dispatch_outbox_unique` for one logical `dispatch_requested` event per order. Applied all migrations to a new `tomato_live_test` database; development data was not reset. Tests select that database through `TEST_DATABASE_URL` and reject a matching development database path.
+- The order suite passed 24 PostgreSQL integration tests, including 20 simultaneous identical create requests producing exactly one order/idempotency record, concurrent conflicting transitions, and forced transaction/outbox failures that roll back cleanly. On 2026-12-23, final `npm run build`, `npm run typecheck`, and `npm run lint` passed; `npm test` passed 6 suites and 49 tests against the isolated PostgreSQL test database and local Redis. The additive outbox migration was also applied to the development database without a reset.
+
 ## Progress: authentication and evaluation actors completed 2026-12-23
 
 - Added bcrypt password hashes through migration `20261223090000_auth_password`, customer registration and login, HS256 JWT generation/verification, typed request context, current-user verification, role and ownership middleware, and consistent auth errors. Public registration is customer-only.

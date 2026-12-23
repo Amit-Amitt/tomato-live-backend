@@ -11,6 +11,7 @@ import type Redis from 'ioredis';
 import { authRouter } from './modules/auth/auth.routes';
 import { evaluationRouter } from './modules/actors/eval.routes';
 import type { TokenConfig } from './modules/auth/auth.service';
+import { orderRouter } from './modules/orders/order.routes';
 
 export type AppDependencies = {
   prisma: PrismaClient;
@@ -39,6 +40,7 @@ export function createApp(
         dependencies.evalMode,
       ),
     );
+    app.use(orderRouter(dependencies.prisma, dependencies.tokens));
   }
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFound);
