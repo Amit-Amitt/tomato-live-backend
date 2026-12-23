@@ -1,0 +1,72 @@
+# Tomato Live implementation plan
+
+## Scope and priority
+
+The mandatory goal is a deployable API and separate asynchronous worker satisfying M1–M7. G1 and G2 follow once mandatory behavior is verified. Batching, surge assignment, and rate limiting are separate bonus work. The repository initially contained only planning documents and `PROBLEM_STATEMENT.md`.
+
+## Progress: backend foundation completed 2026-12-23
+
+The user requested the foundation portion of Phase 0, calling it "Phase 1: Backend Foundation." This does **not** include the actors/orders/payments work called Phase 1 below.
+
+- Initialized npm in the repository root with a locked dependency tree. Added strict TypeScript, Express, Zod environment validation, Pino logging and redaction, common error handling, Swagger UI at `/docs`, and GET `/health` with PostgreSQL/Redis readiness checks.
+- Added Prisma schema and applied the `foundation` migration. `service_metadata` is a foundation-only table; domain tables are intentionally pending.
+- Added ioredis and a separate BullMQ worker. The only worker job is `system.ping`; no dispatch or business route was implemented.
+- Added Docker Compose for PostgreSQL/Redis, `.env.example`, `.gitignore`, ESLint, Prettier, Jest/Supertest, and run instructions in README.
+- Local Compose services started and reported healthy. Prisma migration applied and client generated. `npm run typecheck`, `npm run build`, and `npm run lint` passed. `npm test` passed: 2 suites, 7 tests. Live GET `/health` returned HTTP 200 with both services up; `/docs` returned HTTP 200. The separate worker started and processed one `system.ping` job returning `{ "ok": true }`. Health probes now time out after two seconds.
+- Initial Supertest runs inside the sandbox could not open a local socket; the final test run succeeded outside the sandbox. The live API and worker smoke-test processes were stopped afterward; PostgreSQL and Redis containers remain running.
+- `npm audit --omit=dev --audit-level=high` still reports four high advisories via Prisma CLI's `@prisma/config` dependencies (`deepmerge-ts` and `effect`). The suggested automatic fix upgrades Prisma to a breaking major release, so that upgrade is deferred for separate compatibility work. Zod and BullMQ were updated to patched stable versions.
+- Planned evaluation routes, role middleware, and domain migrations remain for subsequent phases. `/docs` currently lists only the implemented health route, keeping documentation aligned with actual behavior.
+
+## Phase 0 — contract and foundation
+
+1. Record exact evaluation endpoints and fixtures in OpenAPI and contract tests before implementation. Keep the exact snake_case eval and offer fields.
+2. Scaffold strict TypeScript, Express, Prisma, Jest/Supertest, Docker Compose, and separate API/worker entry points. Add `.env.example`, README, health checks, and structured logging with secret redaction.
+3. Define shared Zod schemas, a consistent error envelope, JWT role middleware, ownership checks, and database migrations. Verify PostgreSQL and Redis connectivity in containers.
+
+**Exit:** API and worker start independently; migrations apply; `/docs` exposes the required surface; test commands run.
+
+## Phase 1 — actors, orders, and payments
+
+1. Implement customer, restaurant, rider, and admin identities, JWTs, and the flag-gated `POST /api/eval/actors` fixture route.
+2. Implement `POST /api/orders` with scoped idempotency key, canonical payload hash, transaction, and response replay; `GET /api/orders/:id` with ownership; order state machine and authorized status updates.
+3. Implement signed raw-body payment webhook, bounded timestamp skew, unique event ID, payment record, and transactional payment-driven PLACED → ACCEPTED transition. Preserve webhook replay safety.
+
+**Exit:** state, idempotency, auth, and payment tests pass, including forgery and concurrent duplicates.
+
+## Phase 2 — locations and dispatch
+
+1. Write latest rider location and heartbeat to Redis GEO with a last-seen timestamp; represent offline after 60 seconds. Keep status/capacity authority in PostgreSQL.
+2. On READY transition, atomically write a dispatch outbox record. A publisher enqueues BullMQ jobs; reconcile unsent rows after failure.
+3. Worker searches nearby fresh riders, applies capacity and candidate rules, creates one 30-second offer, and schedules an expiry job. Persist offer state and expiry in PostgreSQL.
+4. Acceptance transaction locks the order and rider in a consistent order, checks offer validity and remaining capacity, assigns exactly once, consumes the offer, and emits an event through the outbox. Expiry transaction invalidates an unaccepted offer and triggers the next candidate.
+5. Make all jobs replayable; add a repair scan for READY orders without a live offer or assignment. Test parallel workers and accept/expire races.
+
+**Exit:** 100-rider/300-order load run shows zero double assignments and zero capacity breaches; late accepts fail; nearest eligible rider is offered within the configured radius.
+
+## Phase 3 — tracking and AI support
+
+1. Implement authorized `GET /api/orders/:id/track` SSE with initial snapshot, status/location/ETA events, heartbeat, and reconnect via event IDs. Use Redis Pub/Sub for fanout and PostgreSQL/outbox for durable status changes.
+2. Calculate ETA from current route distance, configurable speed assumptions, and update on rider pings or status changes. Clearly expose unavailable ETA when rider data is stale.
+3. Implement `POST /api/support/ask` using OpenAI SDK tool calling. Restrict tools to authorized order reads and delay classification inputs. Construct answers from tool outputs, with no invented state; add deterministic fallback and delayed-order classification for ops.
+
+**Exit:** SSE stream and authorization tests pass; AI mocked-tool tests show grounded status and delay answers.
+
+## Phase 4 — release hardening and optional work
+
+1. Run full tests, schema validation, integration tests with containerized PostgreSQL/Redis, dispatch race/load tests, and a documented manual walkthrough.
+2. Add G1 race tests if not already complete and G2 simulator script for 200 orders and 100 moving riders. Observe queue latency, offer expiry, offline riders, and SSE delivery.
+3. Add bonuses only after mandatory gates: two-order batching with route constraints, surge scoring, then rate limiting. Re-run invariant tests after each.
+4. Verify public GitHub repository creation date against brief unlock date, deployment env flag and webhook test secret, docs, and deployment health. Do not commit, push, or deploy without approval.
+
+## Decisions to confirm before implementation
+
+- The brief does not define order creation payload, status request payload, cancellation rules, assignment exposure, support request payload, or ETA units. Specify these in OpenAPI while preserving every exact evaluation contract. Proposed rules are in `ARCHITECTURE.md`.
+- The brief requires a public repository created after unlock. The local remote exists, but public visibility and creation date have not been verified.
+
+## Local environment checked 2026-12-23
+
+- Node.js v24.15.0, npm 11.12.1, TypeScript compiler available, Git 2.53.0.
+- Docker 28.5.2 and Compose 2.40.3 installed; daemon responds when accessed outside the sandbox.
+- Redis server binary 8.0.6 installed; no server responds on `127.0.0.1:6379`.
+- `psql`/`pg_isready` have no installed PostgreSQL client version/default cluster. No local PostgreSQL readiness was established.
+- No package manifest, dependencies, application code, or tests are present. No test results are claimed.

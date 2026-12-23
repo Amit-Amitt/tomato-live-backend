@@ -1,0 +1,17 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Foundation-only table used to verify migrations; domain tables follow later.
+model ServiceMetadata {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("service_metadata")
+}
