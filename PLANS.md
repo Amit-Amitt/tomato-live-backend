@@ -4,6 +4,14 @@
 
 The mandatory goal is a deployable API and separate asynchronous worker satisfying M1–M7. G1 and G2 follow once mandatory behavior is verified. Batching, surge assignment, and rate limiting are separate bonus work. The repository initially contained only planning documents and `PROBLEM_STATEMENT.md`.
 
+## Progress: database schema and Prisma models completed 2026-12-23
+
+- Added the 12 requested domain models and four enums in `prisma/schema.prisma`, retaining the foundation `ServiceMetadata` table. UUID primary keys, relations, minor-unit BIGINT money, coordinates, timestamps, status history, and outbox fields are in place.
+- Created and applied migration `20261223074123_domain_schema` without a database reset. Custom SQL adds range/value checks, partial unique indexes, and capacity/offer/assignment triggers. `prisma migrate status` reports the database schema up to date. The PostgreSQL catalog confirms 14 tables including the Prisma migrations table, the four key indexes, and the capacity triggers.
+- Generated Prisma Client. Database integration tests run against local PostgreSQL and roll back their fixtures; they cover reservation-to-assignment accounting, capacity rejection, one pending offer, one assignment, webhook/idempotency uniqueness, late acceptance, payment uniqueness, item/coordinate checks, history, and outbox storage. Final `npm run build`, `npm run typecheck`, and `npm run lint` passed; `npm test` passed 3 suites and 17 tests.
+- The Phase 1 foundation was verified before the schema changes: build and typecheck passed, 7 tests passed, and Docker PostgreSQL/Redis were healthy. No business API endpoints, authentication, payment processing, or dispatch logic were added in this phase.
+- Future service code must use the documented order → rider → offer/assignment lock order and move a pending offer to ACCEPTED before inserting its assignment in the same transaction. Database constraints protect final invariants, while authorization and state transitions remain application responsibilities.
+
 ## Progress: backend foundation completed 2026-12-23
 
 The user requested the foundation portion of Phase 0, calling it "Phase 1: Backend Foundation." This does **not** include the actors/orders/payments work called Phase 1 below.
@@ -67,6 +75,6 @@ The user requested the foundation portion of Phase 0, calling it "Phase 1: Backe
 
 - Node.js v24.15.0, npm 11.12.1, TypeScript compiler available, Git 2.53.0.
 - Docker 28.5.2 and Compose 2.40.3 installed; daemon responds when accessed outside the sandbox.
-- Redis server binary 8.0.6 installed; no server responds on `127.0.0.1:6379`.
-- `psql`/`pg_isready` have no installed PostgreSQL client version/default cluster. No local PostgreSQL readiness was established.
-- No package manifest, dependencies, application code, or tests are present. No test results are claimed.
+- Redis server binary 8.0.6 installed; the Docker Compose Redis 7 container is now healthy on `127.0.0.1:6379`.
+- `psql`/`pg_isready` have no host PostgreSQL client version/default cluster; PostgreSQL 16 is healthy in Docker Compose and available through `docker compose exec postgres psql`.
+- npm dependencies, foundation code, and tests were installed in the repository root during the foundation phase.

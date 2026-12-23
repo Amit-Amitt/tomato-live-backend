@@ -1,6 +1,6 @@
 # Requirement-to-test mapping
 
-Tests listed here are planned. The repository has no test suite yet; none have been run.
+This maps the full challenge to verification. Foundation and database constraint tests have been run; business behavior tests remain planned. Actual results are recorded in `PLANS.md`.
 
 | ID | Requirement / contract | Verification |
 | --- | --- | --- |
@@ -20,5 +20,7 @@ Tests listed here are planned. The repository has no test suite yet; none have b
 | G2 | 200-order/100-moving-rider simulator | Script runs against local Compose with signed fixture actors, periodic pings, payment events, status changes, and summary of assignments, latency, capacity, and violations. |
 | Bonus | Batching, surge, rate limiting | Only if implemented: two-order route/capacity tests, scoring tests, and 429/window/auth tests. |
 | Engineering | Docs and deployment | OpenAPI schema validation and required-path assertions; clean Compose build/start, migrations, health checks, API/worker restart and outbox recovery smoke test. |
+| Database schema | Assignment and capacity constraints | PostgreSQL integration tests for one PENDING offer/order, one assignment/order, trigger-maintained reserved and assigned capacity, direct counter edit rejection, and over-capacity rejection. |
+| Database schema | Payment, replay, history, and values | PostgreSQL integration tests for unique webhook IDs, customer-scoped idempotency, one successful payment/order, amount and coordinate checks, late-offer acceptance, status history, and transactional outbox writes. |
 
 Use Jest and Supertest for API tests; testcontainers or Docker Compose for PostgreSQL/Redis integration. Keep unit tests for pure state/ETA logic and integration tests for constraints and races. Record command, date, environment, and measured result when tests are actually run.

@@ -30,6 +30,8 @@ npm run start:worker
 
 ## Checks
 
+Start PostgreSQL and Redis with `docker compose up -d` before running the full test suite; database constraint tests use a real PostgreSQL connection and roll back their fixtures.
+
 ```sh
 npm run typecheck
 npm run lint

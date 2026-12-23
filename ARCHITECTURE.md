@@ -52,7 +52,7 @@ Redis GEO stores the newest position under a city key; rider last-seen is stored
 
 The worker locks the order row before creating an offer. Only READY, unassigned orders without a live offer proceed. It first expires any elapsed PENDING offer under that lock, so a delayed expiry job cannot block a replacement. Persist one PENDING offer with `expires_at = database_now + 30 seconds` and an attempt number; enqueue expiration by offer ID. A partial unique index allows one PENDING offer per order. The worker may move to the next candidate on expiry, explicit rejection, or offline detection. If no candidate remains, schedule a bounded retry with backoff and re-search, allowing riders who later become available.
 
-Offer acceptance is a transaction with a deterministic lock order: order row, then rider row, then offer row. It checks the authenticated rider ID, PENDING state, server/database time before `expires_at`, READY order, no assignment, rider availability, and active assignment count below capacity. It creates the assignment, marks offer ACCEPTED, invalidates other pending offers, and writes the outbox event before commit. A unique active assignment per order and a locked rider row protect against competing accepts. Every path that adds or removes an active assignment must lock that rider row; capacity is checked inside the lock. `active_load` can be stored on Rider with a database check `0 <= active_load <= capacity` and updated atomically in the same transaction as assignment. A uniqueness constraint on `(order_id)` for active assignments prevents double assignment. On DELIVERED or applicable cancellation, decrement load exactly once. A timeout worker uses the same order/offer locking and only expires PENDING offers; a late accept gets a conflict and cannot revive it. PostgreSQL constraints remain the final defense under parallel workers.
+Offer acceptance is a transaction with a deterministic lock order: order row, then rider row, then offer row. It checks the authenticated rider ID, PENDING state, server/database time before `expiresAt`, READY order, no assignment, and rider availability. It changes the offer to ACCEPTED first, releasing its reserved slot through a trigger, then inserts the assignment, adding an assigned slot through a trigger. Both writes and the outbox event commit together. A unique assignment per order and `reservedCapacity + assignedCapacity <= capacity` prevent double assignment and overbooking. On DELIVERED or applicable cancellation, set `releasedAt` once; its trigger decrements assigned capacity. A timeout worker uses the same locking order and only expires PENDING offers. A database trigger also refuses acceptance after `expiresAt`, even if a timeout job is late.
 
 The basic algorithm offers one order at a time to one rider. A rider may have several active assignments up to capacity. Route batching and surge scoring are bonuses and require separate routing and fairness rules.
 
@@ -66,25 +66,42 @@ ETA uses rider-to-restaurant distance before pickup and rider-to-customer distan
 
 The support endpoint first authorizes order access. Model tool calls may fetch the current order, status timeline, payment/assignment state, and the latest rider/ETA snapshot for that order. Tool arguments are validated and scoped to the caller; the model cannot choose an arbitrary unauthorized order. The final response is assembled from tool outputs, with a factual status field taken directly from the service rather than generated prose. Delay classification is a structured enum such as `RESTAURANT_PREPARATION`, `NO_RIDER`, `RIDER_DELAY`, `LOCATION_STALE`, or `UNKNOWN`, saved for ops with evidence and timestamp. If evidence is insufficient, answer uncertainty explicitly. On model errors, return a deterministic order summary.
 
-## PostgreSQL schema sketch
+## PostgreSQL schema (domain migration)
 
-| Table | Key columns and constraints |
-| --- | --- |
-| `users` | UUID PK, role enum, email/identity unique, password hash or fixture identity, created_at. |
-| `restaurants` | UUID PK, owner user FK, name, lat/lng. |
-| `customers` | UUID PK, user FK. |
-| `riders` | UUID PK, user FK unique, `capacity > 0`, `active_load >= 0`, `active_load <= capacity`, availability. |
-| `orders` | UUID PK, customer and restaurant FKs, status enum, `total_minor >= 0`, delivery coordinates, version, timestamps; index `(status, created_at)`. |
-| `order_items` | Order FK, quantity/price in minor units; immutable totals after creation. |
-| `order_idempotency` | Unique `(customer_id, key)`, request hash, order FK, response data. |
-| `payment_events` | Unique `(provider, event_id)`, order FK, type, amount_minor, payload hash, processed_at. |
-| `status_events` | Order FK, monotonic ID, old/new status, actor FK, occurred_at; index `(order_id, id)`. |
-| `offers` | UUID PK, order/rider FKs, state, attempt, expires_at, unique `(order_id, attempt)`, partial unique PENDING per order; indexes `(rider_id, state)` and `(state, expires_at)`. |
-| `assignments` | UUID PK, order/rider FKs, assigned_at, released_at; partial unique active `(order_id)`; index active `(rider_id)`. |
-| `outbox_events` | UUID PK, aggregate ID, event type, payload, created_at, sent_at; index unsent rows. |
-| `delay_classifications` | Order FK, reason enum, evidence JSON, classified_at. |
+```mermaid
+erDiagram
+  User ||--o| Restaurant : owns
+  User ||--o| Rider : is
+  User ||--o{ Order : places
+  Restaurant ||--o{ Order : prepares
+  Order ||--o{ OrderItem : contains
+  Order ||--o{ Payment : has
+  Order ||--o{ WebhookEvent : receives
+  Payment |o--o{ WebhookEvent : records
+  Order ||--o{ DispatchOffer : offers
+  Rider ||--o{ DispatchOffer : receives
+  Order ||--o| Assignment : has
+  Rider ||--o{ Assignment : carries
+  DispatchOffer ||--o| Assignment : becomes
+  User ||--o{ IdempotencyKey : scopes
+  Order ||--o{ IdempotencyKey : created_by
+  Order ||--o{ OrderStatusHistory : records
+  User |o--o{ OrderStatusHistory : changes
+```
 
-Prisma models define relations and ordinary constraints; raw SQL migrations add partial unique indexes and checks that Prisma cannot represent cleanly. Use transaction isolation and explicit row locks for critical mutations. The `(order_id)` assignment constraint plus locked rider load prevents double assignment and capacity overflow even if Redis, BullMQ, or application retries behave unexpectedly.
+All domain primary keys are UUIDs. A customer is a `User` with role CUSTOMER; no separate customer table is needed. `Order` references its customer and restaurant. `Restaurant` and `Rider` each reference one user. Monetary amounts are signed PostgreSQL BIGINT values representing integer minor units, with nonnegative checks. Restaurant and delivery coordinates use `DECIMAL(9,6)` with latitude/longitude range checks. `OrderItem` enforces `lineTotalMinor = quantity × unitPriceMinor` and positive quantity. `ServiceMetadata` from the foundation migration remains untouched.
+
+`Payment` represents payment attempts; a partial unique index permits at most one SUCCEEDED payment per order. `WebhookEvent.eventId` is globally unique and stores a fingerprint for replay checks, with optional payment linkage. `IdempotencyKey` has unique `(customerId, key)` and a request fingerprint; the service must compare the fingerprint before replaying a stored response. `OrderStatusHistory` stores from/to status, actor, reason, metadata, timestamp, and a monotonic BIGSERIAL sequence for analysis and SSE replay. `OutboxEvent` stores aggregate ID/type, event type, JSON payload, attempts, and `publishedAt`; the partial unpublished index supports a polling publisher. The outbox aggregate ID is deliberately a logical reference because events may describe multiple aggregate types.
+
+`DispatchOffer` has unique `(orderId, attempt)` and a partial unique index on `orderId WHERE status = PENDING`. A trigger requires a future expiration on insert, immutable offer identity/expiration, and a PENDING-to-terminal transition; accepting at or after expiration fails. `Assignment.orderId` is unique across its full history, enforcing at most one assignment ever per order. A matching ACCEPTED offer for a READY order is required before assignment insertion. Releasing an assignment sets `releasedAt`; reopening it is blocked. These constraints preserve evidence for audit and make reassignment a deliberate future schema change rather than an accidental duplicate.
+
+`Rider` stores `capacity`, `reservedCapacity` (PENDING offers), and `assignedCapacity` (assignments with no `releasedAt`). Triggers adjust the counters on offer/assignment writes, and a check requires `capacity > 0`, both counters nonnegative, and their sum no greater than capacity. Direct application edits to counters are rejected. PostgreSQL row updates serialize competing reservations on the same rider, and the check rejects the loser. The acceptance transaction must change offer status before inserting the assignment so that its reservation becomes an assigned slot without temporarily exceeding capacity. Releasing an assignment decrements the assigned counter exactly once. Application authorization and legal order-state transitions remain service responsibilities in later phases.
+
+### Indexes and lock order
+
+Indexes support order lookup by `(customerId, createdAt)`, `(restaurantId, status)`, and `(status, createdAt)`; offers by `(riderId, status)` and `(status, expiresAt)`; assignments by `(riderId, releasedAt)`; payments/webhooks by order and processing state; status history by `(orderId, sequence)`; and outbox polling by unpublished `createdAt`. Unique indexes enforce user email, restaurant/rider user links, payment provider ID, webhook event ID, idempotency scope, offer attempt, assignment order/offer ID, and the partial uniqueness rules above.
+
+Future dispatch transactions lock the **order row first**, then all affected **rider rows in UUID order**, then **offer/assignment rows in UUID order** before mutating them. Candidate IDs may be read first without a lock; all eligibility and capacity checks are repeated after locks. Offer creation, acceptance, expiry, cancellation, and delivery use this same order. Capacity triggers acquire the rider row again during writes, so callers must pre-lock it to avoid lock inversion. An acceptance or expiry race resolves by rechecking the offer state and `expiresAt` under the locks. The database constraints are the final defense if a job is retried or two workers compete.
 
 ## Security and operations
 

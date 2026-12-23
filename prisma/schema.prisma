@@ -7,7 +7,247 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Foundation-only table used to verify migrations; domain tables follow later.
+enum UserRole {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+  REJECTED
+}
+
+model User {
+  id              String               @id @default(uuid()) @db.Uuid
+  email           String               @unique
+  role            UserRole
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  restaurant      Restaurant?
+  rider           Rider?
+  customerOrders  Order[]              @relation("CustomerOrders")
+  statusChanges   OrderStatusHistory[] @relation("StatusActor")
+  idempotencyKeys IdempotencyKey[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Restaurant {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  name      String
+  latitude  Decimal  @db.Decimal(9, 6)
+  longitude Decimal  @db.Decimal(9, 6)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  orders    Order[]
+
+  @@map("restaurants")
+}
+
+model Rider {
+  id               String          @id @default(uuid()) @db.Uuid
+  userId           String          @unique @db.Uuid
+  capacity         Int             @default(2)
+  reservedCapacity Int             @default(0)
+  assignedCapacity Int             @default(0)
+  available        Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  user             User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  offers           DispatchOffer[]
+  assignments      Assignment[]
+
+  @@index([available])
+  @@map("riders")
+}
+
+model Order {
+  id                String               @id @default(uuid()) @db.Uuid
+  customerId        String               @db.Uuid
+  restaurantId      String               @db.Uuid
+  status            OrderStatus          @default(PLACED)
+  totalMinor        BigInt               @db.BigInt
+  deliveryLatitude  Decimal              @db.Decimal(9, 6)
+  deliveryLongitude Decimal              @db.Decimal(9, 6)
+  version           Int                  @default(0)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  customer          User                 @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  restaurant        Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  items             OrderItem[]
+  payments          Payment[]
+  webhookEvents     WebhookEvent[]
+  offers            DispatchOffer[]
+  assignment        Assignment?
+  idempotencyKeys   IdempotencyKey[]
+  statusHistory     OrderStatusHistory[]
+
+  @@index([customerId, createdAt])
+  @@index([restaurantId, status])
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderId        String   @db.Uuid
+  name           String
+  quantity       Int
+  unitPriceMinor BigInt   @db.BigInt
+  lineTotalMinor BigInt   @db.BigInt
+  createdAt      DateTime @default(now())
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model Payment {
+  id                String         @id @default(uuid()) @db.Uuid
+  orderId           String         @db.Uuid
+  provider          String
+  providerPaymentId String?        @unique
+  status            PaymentStatus  @default(PENDING)
+  amountMinor       BigInt         @db.BigInt
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  webhookEvents     WebhookEvent[]
+
+  @@index([orderId, status])
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  eventId     String    @unique
+  provider    String
+  eventType   String
+  fingerprint String
+  orderId     String    @db.Uuid
+  paymentId   String?   @db.Uuid
+  amountMinor BigInt    @db.BigInt
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment     Payment?  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, receivedAt])
+  @@index([processedAt, receivedAt])
+  @@map("webhook_events")
+}
+
+model DispatchOffer {
+  id         String      @id @default(uuid()) @db.Uuid
+  orderId    String      @db.Uuid
+  riderId    String      @db.Uuid
+  attempt    Int
+  status     OfferStatus @default(PENDING)
+  expiresAt  DateTime
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  rider      Rider       @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  assignment Assignment?
+
+  @@unique([orderId, attempt])
+  @@index([riderId, status])
+  @@index([status, expiresAt])
+  @@map("dispatch_offers")
+}
+
+model Assignment {
+  id         String        @id @default(uuid()) @db.Uuid
+  orderId    String        @unique @db.Uuid
+  riderId    String        @db.Uuid
+  offerId    String        @unique @db.Uuid
+  assignedAt DateTime      @default(now())
+  releasedAt DateTime?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  order      Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  rider      Rider         @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  offer      DispatchOffer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@index([riderId, releasedAt])
+  @@map("assignments")
+}
+
+model IdempotencyKey {
+  id          String   @id @default(uuid()) @db.Uuid
+  customerId  String   @db.Uuid
+  key         String
+  fingerprint String
+  orderId     String   @db.Uuid
+  response    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  customer    User     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([customerId, key])
+  @@index([orderId])
+  @@map("idempotency_keys")
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  aggregateType String
+  aggregateId   String    @db.Uuid
+  eventType     String
+  payload       Json
+  attempts      Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  publishedAt   DateTime?
+
+  @@index([aggregateType, aggregateId, createdAt])
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model OrderStatusHistory {
+  id         String       @id @default(uuid()) @db.Uuid
+  sequence   BigInt       @unique @default(autoincrement())
+  orderId    String       @db.Uuid
+  actorId    String?      @db.Uuid
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  reason     String?
+  metadata   Json?
+  occurredAt DateTime     @default(now())
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actor      User?        @relation("StatusActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, sequence])
+  @@index([toStatus, occurredAt])
+  @@map("order_status_history")
+}
+
+// Retained from the foundation migration; no existing data is removed.
 model ServiceMetadata {
   key       String   @id
   value     String
