@@ -4,11 +4,33 @@ export const openApiDocument = {
     title: 'Tomato Live API',
     version: '0.1.0',
     description:
-      'Authentication, evaluation actors, and order management. Monetary values are integer minor units.',
+      'Authentication, evaluation actors, orders, and signed payments. Monetary values are integer minor units.',
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     schemas: {
+      PaymentWebhookEvent: {
+        type: 'object',
+        required: ['id', 'type', 'data'],
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', example: 'evt_123' },
+          type: { type: 'string', enum: ['payment.succeeded'] },
+          data: {
+            type: 'object',
+            required: ['order_id', 'amount'],
+            additionalProperties: false,
+            properties: {
+              order_id: { type: 'string', format: 'uuid' },
+              amount: {
+                type: 'integer',
+                minimum: 0,
+                description: 'Integer minor units, equal to the stored order total',
+              },
+            },
+          },
+        },
+      },
       CreateOrder: {
         type: 'object',
         required: ['restaurant_id', 'items', 'delivery_lat', 'delivery_lng'],
@@ -98,6 +120,56 @@ export const openApiDocument = {
     },
   },
   paths: {
+    '/api/payments/webhook': {
+      post: {
+        summary: 'Receive a signed mock payment event',
+        description:
+          'Signature authentication only; no bearer token. X-Signature is t=<Unix seconds>,v1=<hex HMAC-SHA256(PAYMENT_WEBHOOK_SECRET, "<t>.<raw request bytes>")>. Timestamps within PAYMENT_WEBHOOK_TOLERANCE_SECONDS (default 300) are accepted. Valid duplicate event IDs and new IDs for an already-paid order receive the same acknowledgement without another payment update. Conflicting event ID reuse returns 409. Unsupported event types return 400. A valid event for a cancelled order is recorded unprocessed for reconciliation; it does not make the payment successful or change order status.',
+        parameters: [
+          {
+            name: 'X-Signature',
+            in: 'header',
+            required: true,
+            schema: { type: 'string', example: 't=1798020000,v1=<64 hexadecimal characters>' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/PaymentWebhookEvent' },
+              example: {
+                id: 'evt_123',
+                type: 'payment.succeeded',
+                data: { order_id: '4d580171-9eb1-4a82-9fed-1afad2ef6226', amount: 500 },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Authenticated event acknowledged',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['received'],
+                  additionalProperties: false,
+                  properties: { received: { type: 'boolean', enum: [true] } },
+                },
+                example: { received: true },
+              },
+            },
+          },
+          '400': { description: 'Invalid JSON or event fields, including unsupported type' },
+          '401': { description: 'Missing, invalid, or stale signature' },
+          '404': { description: 'Order not found' },
+          '409': { description: 'Amount mismatch, event ID conflict, or no pending payment' },
+          '413': { description: 'Body exceeds 64 KiB' },
+          '415': { description: 'JSON content type required' },
+        },
+      },
+    },
     '/api/orders': {
       post: {
         summary: 'Create an order idempotently',

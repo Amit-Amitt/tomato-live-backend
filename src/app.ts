@@ -12,12 +12,15 @@ import { authRouter } from './modules/auth/auth.routes';
 import { evaluationRouter } from './modules/actors/eval.routes';
 import type { TokenConfig } from './modules/auth/auth.service';
 import { orderRouter } from './modules/orders/order.routes';
+import { paymentRouter } from './modules/payments/payment.routes';
+import type { WebhookConfig } from './modules/payments/payment.types';
 
 export type AppDependencies = {
   prisma: PrismaClient;
   redis: Redis;
   tokens: TokenConfig;
   evalMode: boolean;
+  webhook?: WebhookConfig;
 };
 
 export function createApp(
@@ -28,6 +31,8 @@ export function createApp(
   const app = express();
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger, autoLogging: false }));
+  if (dependencies?.webhook)
+    app.use('/api/payments/webhook', paymentRouter(dependencies.prisma, dependencies.webhook));
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter(checks));
   if (dependencies) {

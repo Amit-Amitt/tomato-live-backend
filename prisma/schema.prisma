@@ -133,6 +133,7 @@ model Payment {
   providerPaymentId String?        @unique
   status            PaymentStatus  @default(PENDING)
   amountMinor       BigInt         @db.BigInt
+  succeededAt       DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
   order             Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)

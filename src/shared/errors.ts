@@ -19,6 +19,17 @@ export const notFound: RequestHandler = (_req, _res, next) => {
 
 export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (error: unknown, _req, res, _next) => {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'type' in error &&
+      error.type === 'entity.too.large'
+    ) {
+      res
+        .status(413)
+        .json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body too large' } });
+      return;
+    }
     if (error instanceof SyntaxError && 'status' in error && error.status === 400) {
       res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid JSON' } });
       return;

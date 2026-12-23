@@ -1,6 +1,6 @@
 # Tomato Live backend
 
-The backend currently provides the foundation, customer authentication, evaluation actors, and order management. Payment webhook, dispatch, tracking, and support routes remain planned in `ARCHITECTURE.md`.
+The backend currently provides the foundation, customer authentication, evaluation actors, order management, and a signed payment webhook. Dispatch, tracking, and support routes remain planned in `ARCHITECTURE.md`.
 
 ## Requirements
 
@@ -41,6 +41,14 @@ npm run build
 ```
 
 Configuration is validated at startup. `DATABASE_URL`, `REDIS_URL`, and a `JWT_SECRET` of at least 32 characters are required. `JWT_EXPIRES_IN_SECONDS` defaults to 3600. `EVAL_MODE` defaults to false and must be true on the evaluator deployment to expose `POST /api/eval/actors`. Keep secrets in `.env` or deployment secret storage, never in Git. Public registration creates only customers; evaluation actors have no password and use issued JWTs.
+
+`PAYMENT_WEBHOOK_SECRET` is required; set it to `whsec_aiopen_r2_test` in the evaluator deployment environment. `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` defaults to 300. To sign and send a mock successful payment to a running API, use:
+
+```sh
+npm run payment:simulate -- --order-id ORDER_UUID --amount 500 --base-url http://localhost:3000
+```
+
+Pass `--event-id evt_123` to replay the same event ID. The amount is in integer minor units and must equal the order total. The simulator prints the HTTP status and response. The webhook uses `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`; it needs no bearer token. Only `payment.succeeded` is supported. A valid duplicate is acknowledged without repeating payment processing. The webhook leaves the order PLACED for restaurant acceptance.
 
 ## Structure
 

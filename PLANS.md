@@ -1,5 +1,11 @@
 # Tomato Live implementation plan
 
+## Progress: signed payment webhook completed 2026-12-24
+
+- Added a signature-authenticated, raw-body `POST /api/payments/webhook` module with a 64 KiB limit, bounded timestamps, HMAC-SHA256 and timing-safe comparison, strict event validation, amount check, and consistent error responses. The webhook marks the pending payment SUCCEEDED without changing PLACED order status.
+- Added `Payment.succeededAt` through migration `20261224090000_payment_timestamp`, applied additively to development and isolated test databases. PostgreSQL order/payment locks, unique event IDs, and the successful-payment index protect replay and concurrency. Cancelled unpaid orders retain an unprocessed event for reconciliation.
+- Added `scripts/sign-payment-webhook.ts` and `npm run payment:simulate`. Signature and PostgreSQL integration suites cover raw whitespace, replay, amount mismatches, 20 simultaneous duplicate events, rollback/retry, order gate, and payment/cancellation races. On 2026-12-24, `npm run build`, `npm run typecheck`, and `npm run lint` passed; `npm test` passed 8 suites and 80 tests against the isolated test database and local Redis.
+
 ## Progress: order management and idempotency completed 2026-12-23
 
 - Added a modular order route/controller/service/repository/schema/state-machine implementation for POST `/api/orders`, GET `/api/orders/:id`, and POST `/api/orders/:id/status`. Creation calculates minor-unit totals and commits items, pending payment, initial history, and the scoped idempotency record atomically. Status changes use order-row locking, payment gating, ownership rules, history, and a READY outbox intent.
@@ -50,7 +56,7 @@ The user requested the foundation portion of Phase 0, calling it "Phase 1: Backe
 
 1. Implement customer, restaurant, rider, and admin identities, JWTs, and the flag-gated `POST /api/eval/actors` fixture route.
 2. Implement `POST /api/orders` with scoped idempotency key, canonical payload hash, transaction, and response replay; `GET /api/orders/:id` with ownership; order state machine and authorized status updates.
-3. Implement signed raw-body payment webhook, bounded timestamp skew, unique event ID, payment record, and transactional payment-driven PLACED → ACCEPTED transition. Preserve webhook replay safety.
+3. Implement signed raw-body payment webhook, bounded timestamp skew, unique event ID, and payment record. Payment success gates a separate restaurant-authorized PLACED → ACCEPTED transition, per the later Phase 6 user decision. Preserve webhook replay safety.
 
 **Exit:** state, idempotency, auth, and payment tests pass, including forgery and concurrent duplicates.
 

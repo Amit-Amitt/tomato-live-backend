@@ -17,6 +17,10 @@ async function main(): Promise<void> {
       redis,
       tokens: { secret: env.JWT_SECRET, expiresInSeconds: env.JWT_EXPIRES_IN_SECONDS },
       evalMode: env.EVAL_MODE,
+      webhook: {
+        secret: env.PAYMENT_WEBHOOK_SECRET,
+        toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
+      },
     }),
   );
   let shuttingDown = false;

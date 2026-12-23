@@ -10,10 +10,11 @@
     "start": "node dist/server.js",
     "worker": "tsx watch src/worker.ts",
     "start:worker": "node dist/worker.js",
-    "lint": "eslint src --ext .ts && prettier --check \"src/**/*.ts\" \"src/**/*.md\" \"README.md\" \"package.json\" \"tsconfig*.json\" \"compose.yaml\"",
+    "lint": "eslint src scripts --ext .ts && prettier --check \"src/**/*.ts\" \"scripts/**/*.ts\" \"src/**/*.md\" \"README.md\" \"package.json\" \"tsconfig*.json\" \"compose.yaml\"",
     "typecheck": "prisma generate && tsc --noEmit -p tsconfig.test.json",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "payment:simulate": "tsx scripts/sign-payment-webhook.ts"
   },
   "repository": {
     "type": "git",
