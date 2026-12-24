@@ -4,6 +4,7 @@ import Redis from 'ioredis';
 import { createApp } from '../../app';
 import { createLogger } from '../../infrastructure/logger';
 import { RIDER_GEO_KEY, riderHeartbeatKey } from '../../infrastructure/location';
+import { RIDER_LAST_SEEN_KEY } from '../riders/rider.location.service';
 import { verifyAccessToken } from '../auth/auth.service';
 
 const prisma = new PrismaClient();
@@ -27,6 +28,7 @@ beforeAll(async () => prisma.$connect());
 afterAll(async () => {
   if (created.riders.length) {
     await redis.zrem(RIDER_GEO_KEY, ...created.riders);
+    await redis.zrem(RIDER_LAST_SEEN_KEY, ...created.riders);
     await redis.del(...created.riders.map(riderHeartbeatKey));
   }
   await prisma.rider.deleteMany({ where: { id: { in: created.riders } } });

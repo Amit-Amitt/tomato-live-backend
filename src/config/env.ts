@@ -25,6 +25,8 @@ export const envSchema = z.object({
   JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
   PAYMENT_WEBHOOK_SECRET: z.string().min(1),
   PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
+  RIDER_OFFLINE_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+  DISPATCH_RADIUS_KM: z.coerce.number().positive().finite().max(1000).default(5),
   EVAL_MODE: z
     .enum(['true', 'false'])
     .default('false')

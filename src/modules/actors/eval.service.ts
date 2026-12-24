@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type Redis from 'ioredis';
-import { initializeRiderLocations, removeRiderLocations } from '../../infrastructure/location';
+import { createRiderLocationService } from '../riders/rider.location.service';
+import { GEO_LATITUDE_LIMIT } from '../riders/rider.schema';
 import { issueAccessToken, type TokenConfig } from '../auth/auth.service';
 
 export type EvalInput = {
@@ -21,14 +22,16 @@ export async function createEvaluationActors(
   redis: Redis,
   input: EvalInput,
   config: TokenConfig,
+  offlineSeconds = 60,
 ) {
+  const locations = createRiderLocationService(redis, prisma, offlineSeconds);
   const batch = randomUUID();
   const riders = Array.from({ length: input.riders }, (_, i) => ({
     userId: randomUUID(),
     id: randomUUID(),
     email: `rider-${batch}-${i}@eval.invalid`,
     role: 'RIDER' as const,
-    lat: nearCoordinate(input.near.lat, 90),
+    lat: nearCoordinate(input.near.lat, GEO_LATITUDE_LIMIT),
     lng: nearCoordinate(input.near.lng, 180),
   }));
   const restaurants = Array.from({ length: input.restaurants }, (_, i) => ({
@@ -71,17 +74,14 @@ export async function createEvaluationActors(
           });
         if (riders.length) {
           locationsWritten = true;
-          await initializeRiderLocations(redis, riders);
+          await locations.initializeRiderLocations(riders);
         }
       },
       { timeout: 30000 },
     );
   } catch (error) {
     if (locationsWritten)
-      await removeRiderLocations(
-        redis,
-        riders.map(({ id }) => id),
-      ).catch(() => undefined);
+      await locations.removeRiderLocations(riders.map(({ id }) => id)).catch(() => undefined);
     throw error;
   }
   return {

@@ -14,7 +14,8 @@
     "typecheck": "prisma generate && tsc --noEmit -p tsconfig.test.json",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "payment:simulate": "tsx scripts/sign-payment-webhook.ts"
+    "payment:simulate": "tsx scripts/sign-payment-webhook.ts",
+    "rider:simulate": "tsx scripts/simulate-rider-locations.ts"
   },
   "repository": {
     "type": "git",

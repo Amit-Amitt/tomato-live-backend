@@ -1,5 +1,11 @@
 # Tomato Live implementation plan
 
+## Progress: Phase 7 Redis GEO rider locations completed 2026-12-24
+
+- Added the rider route/controller/service/repository/schema/types/location service, `POST /api/riders/:id/location`, strict JWT rider ownership, Redis GEO and Lua-atomic heartbeat/index/Pub/Sub updates, bulk PostgreSQL candidate filtering, and bounded race-safe stale cleanup. Location writes do not touch PostgreSQL. The service uses configurable `RIDER_OFFLINE_SECONDS=60` and `DISPATCH_RADIUS_KM=5` defaults.
+- Evaluation actor creation now reuses the location service in bounded batches while retaining its exact response and requested capacity. Added OpenAPI, environment documentation, and a 100-rider-capable location simulator. Dispatch, offers, SSE, and support remain future phases.
+- Rider integration tests used real isolated PostgreSQL and Redis. On 2026-12-24, `npm run build`, `npm run typecheck`, and `npm run lint` passed; `npm test` passed 9 suites and 90 tests. A 10-second run of `npm run rider:simulate -- --riders 100 --duration-seconds 10 --base-url http://localhost:3001` against the isolated test database completed 200 successful pings, 0 failed pings, 31.6 ms average latency, and 83.1 ms p95 latency. The simulator created 100 fixture riders in the isolated test database; no development or production database was reset.
+
 ## Progress: signed payment webhook completed 2026-12-24
 
 - Added a signature-authenticated, raw-body `POST /api/payments/webhook` module with a 64 KiB limit, bounded timestamps, HMAC-SHA256 and timing-safe comparison, strict event validation, amount check, and consistent error responses. The webhook marks the pending payment SUCCEEDED without changing PLACED order status.

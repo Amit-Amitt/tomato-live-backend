@@ -14,6 +14,7 @@ import type { TokenConfig } from './modules/auth/auth.service';
 import { orderRouter } from './modules/orders/order.routes';
 import { paymentRouter } from './modules/payments/payment.routes';
 import type { WebhookConfig } from './modules/payments/payment.types';
+import { riderRouter } from './modules/riders/rider.routes';
 
 export type AppDependencies = {
   prisma: PrismaClient;
@@ -21,6 +22,8 @@ export type AppDependencies = {
   tokens: TokenConfig;
   evalMode: boolean;
   webhook?: WebhookConfig;
+  riderOfflineSeconds?: number;
+  dispatchRadiusKm?: number;
 };
 
 export function createApp(
@@ -43,9 +46,19 @@ export function createApp(
         dependencies.redis,
         dependencies.tokens,
         dependencies.evalMode,
+        dependencies.riderOfflineSeconds,
       ),
     );
     app.use(orderRouter(dependencies.prisma, dependencies.tokens));
+    app.use(
+      riderRouter(
+        dependencies.prisma,
+        dependencies.redis,
+        dependencies.tokens,
+        dependencies.riderOfflineSeconds,
+        dependencies.dispatchRadiusKm,
+      ),
+    );
   }
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFound);

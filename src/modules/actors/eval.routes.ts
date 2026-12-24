@@ -22,11 +22,14 @@ export function evaluationRouter(
   redis: Redis,
   config: TokenConfig,
   enabled: boolean,
+  offlineSeconds = 60,
 ): Router {
   const router = Router();
   router.post('/api/eval/actors', async (req, res) => {
     if (!enabled) throw new AppError(404, 'NOT_FOUND', 'Route not found');
-    res.json(await createEvaluationActors(prisma, redis, body.parse(req.body), config));
+    res.json(
+      await createEvaluationActors(prisma, redis, body.parse(req.body), config, offlineSeconds),
+    );
   });
   return router;
 }

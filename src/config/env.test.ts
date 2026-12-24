@@ -14,7 +14,18 @@ describe('environment validation', () => {
       EVAL_MODE: true,
       NODE_ENV: 'development',
       PAYMENT_WEBHOOK_TOLERANCE_SECONDS: 300,
+      RIDER_OFFLINE_SECONDS: 60,
+      DISPATCH_RADIUS_KM: 5,
     });
+  });
+
+  it('bounds rider freshness and search radius configuration', () => {
+    expect(() => parseEnvironment({ ...base, RIDER_OFFLINE_SECONDS: '0' })).toThrow(
+      'RIDER_OFFLINE_SECONDS',
+    );
+    expect(() => parseEnvironment({ ...base, DISPATCH_RADIUS_KM: '0' })).toThrow(
+      'DISPATCH_RADIUS_KM',
+    );
   });
 
   it('requires a webhook secret and bounds timestamp tolerance', () => {

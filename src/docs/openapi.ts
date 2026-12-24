@@ -4,7 +4,7 @@ export const openApiDocument = {
     title: 'Tomato Live API',
     version: '0.1.0',
     description:
-      'Authentication, evaluation actors, orders, and signed payments. Monetary values are integer minor units.',
+      'Authentication, evaluation actors, orders, signed payments, and rider locations. Monetary values are integer minor units.',
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
@@ -120,6 +120,60 @@ export const openApiDocument = {
     },
   },
   paths: {
+    '/api/riders/{id}/location': {
+      post: {
+        summary: 'Update the authenticated rider location and heartbeat',
+        description:
+          'RIDER JWT for the same rider ID. Send GPS updates every 5 seconds. Redis GEO stores the latest position; a heartbeat expires after RIDER_OFFLINE_SECONDS (default 60). The server records the timestamp. No PostgreSQL location history is written. Pub/Sub location events are ephemeral.',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['lat', 'lng'],
+                additionalProperties: false,
+                properties: {
+                  lat: { type: 'number', minimum: -85.05112878, maximum: 85.05112878 },
+                  lng: { type: 'number', minimum: -180, maximum: 180 },
+                },
+              },
+              example: { lat: 22.3039, lng: 70.8022 },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Latest location stored',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['riderId', 'timestamp'],
+                  additionalProperties: false,
+                  properties: {
+                    riderId: { type: 'string', format: 'uuid' },
+                    timestamp: { type: 'string', format: 'date-time' },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Invalid rider ID or coordinates',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          },
+          '401': { description: 'Missing or invalid token' },
+          '403': { description: 'Wrong role or rider ID' },
+          '404': { description: 'Rider does not exist' },
+          '503': { description: 'Redis location storage unavailable' },
+        },
+      },
+    },
     '/api/payments/webhook': {
       post: {
         summary: 'Receive a signed mock payment event',
