@@ -15,7 +15,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "payment:simulate": "tsx scripts/sign-payment-webhook.ts",
-    "rider:simulate": "tsx scripts/simulate-rider-locations.ts"
+    "rider:simulate": "tsx scripts/simulate-rider-locations.ts",
+    "tracking:watch": "tsx scripts/watch-order-tracking.ts"
   },
   "repository": {
     "type": "git",

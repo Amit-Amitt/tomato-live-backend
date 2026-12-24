@@ -125,6 +125,35 @@ export class RiderLocationService {
     return { riderId: id, lng: Number(position[0]), lat: Number(position[1]), timestamp };
   }
 
+  async getRiderPresence(id: string): Promise<{
+    online: boolean;
+    lastSeen: string | null;
+    location: RiderLocation | null;
+  }> {
+    const results = await this.redis
+      .multi()
+      .get(riderHeartbeatKey(id))
+      .geopos(RIDER_GEO_KEY, id)
+      .zscore(RIDER_LAST_SEEN_KEY, id)
+      .exec();
+    if (!results || results.some(([error]) => error)) throw new Error('Rider presence unavailable');
+    const heartbeat = results[0]?.[1] as string | null;
+    const position = (results[1]?.[1] as ([string, string] | null)[])?.[0];
+    const indexed = results[2]?.[1] as string | null;
+    const online = typeof heartbeat === 'string';
+    const ms = Number(heartbeat ?? indexed);
+    const lastSeen =
+      (heartbeat || indexed) && Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+    return {
+      online,
+      lastSeen,
+      location:
+        online && position && lastSeen
+          ? { riderId: id, lng: Number(position[0]), lat: Number(position[1]), timestamp: lastSeen }
+          : null,
+    };
+  }
+
   async findNearbyRiders(
     lat: number,
     lng: number,

@@ -6,6 +6,7 @@ import { createPrismaClient } from './infrastructure/prisma';
 import { createRedisClient } from './infrastructure/redis';
 import { createHealthChecks } from './modules/health/health.service';
 import { createRiderLocationService } from './modules/riders/rider.location.service';
+import type { SseManager } from './modules/tracking/sse.manager';
 
 async function main(): Promise<void> {
   const env = parseEnvironment();
@@ -30,20 +31,28 @@ async function main(): Promise<void> {
       });
   }, 30_000);
   cleanupTimer.unref();
-  const server = createServer(
-    createApp(createHealthChecks(prisma, redis), logger, {
-      prisma,
-      redis,
-      tokens: { secret: env.JWT_SECRET, expiresInSeconds: env.JWT_EXPIRES_IN_SECONDS },
-      evalMode: env.EVAL_MODE,
-      riderOfflineSeconds: env.RIDER_OFFLINE_SECONDS,
-      dispatchRadiusKm: env.DISPATCH_RADIUS_KM,
-      webhook: {
-        secret: env.PAYMENT_WEBHOOK_SECRET,
-        toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
-      },
-    }),
-  );
+  const app = createApp(createHealthChecks(prisma, redis), logger, {
+    prisma,
+    redis,
+    tokens: { secret: env.JWT_SECRET, expiresInSeconds: env.JWT_EXPIRES_IN_SECONDS },
+    evalMode: env.EVAL_MODE,
+    riderOfflineSeconds: env.RIDER_OFFLINE_SECONDS,
+    dispatchRadiusKm: env.DISPATCH_RADIUS_KM,
+    eta: {
+      averageSpeedKmh: env.AVERAGE_RIDER_SPEED_KMH,
+      roadDistanceMultiplier: env.ETA_ROAD_DISTANCE_MULTIPLIER,
+      pickupBufferSeconds: env.ETA_PICKUP_BUFFER_SECONDS,
+    },
+    sse: {
+      heartbeatIntervalMs: env.SSE_HEARTBEAT_INTERVAL_MS,
+      snapshotRefreshIntervalMs: env.SSE_SNAPSHOT_REFRESH_INTERVAL_MS,
+    },
+    webhook: {
+      secret: env.PAYMENT_WEBHOOK_SECRET,
+      toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
+    },
+  });
+  const server = createServer(app);
   let shuttingDown = false;
 
   const shutdown = async (signal: string) => {
@@ -54,6 +63,7 @@ async function main(): Promise<void> {
     const forceExit = setTimeout(() => process.exit(1), 10_000);
     forceExit.unref();
     try {
+      await (app.locals.sseManager as SseManager | undefined)?.closeAll();
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );

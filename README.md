@@ -1,6 +1,6 @@
 # Tomato Live backend
 
-The backend currently provides the foundation, customer authentication, evaluation actors, order management, and a signed payment webhook. Dispatch, tracking, and support routes remain planned in `ARCHITECTURE.md`.
+The backend provides authentication, evaluation actors, orders, signed payments, rider locations, asynchronous dispatch, and live order tracking. Support remains planned in `ARCHITECTURE.md`.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ npx prisma migrate deploy
 npm run dev
 ```
 
-In another terminal, run `npm run worker`. Visit `http://localhost:3000/health` and `http://localhost:3000/docs`. `/health` returns HTTP 200 only when PostgreSQL and Redis both respond; otherwise it returns HTTP 503 with dependency names and statuses. The worker handles only `system.ping` jobs in this phase.
+In another terminal, run `npm run worker`. Visit `http://localhost:3000/health` and `http://localhost:3000/docs`. `/health` returns HTTP 200 only when PostgreSQL and Redis both respond; otherwise it returns HTTP 503 with dependency names and statuses.
 
 For a production-style local run:
 
@@ -57,7 +57,7 @@ Pass `--event-id evt_123` to replay the same event ID. The amount is in integer 
 - `src/worker.ts`: independent BullMQ worker startup and graceful shutdown.
 - `src/config/`: Zod environment validation.
 - `src/infrastructure/`: Prisma, ioredis, BullMQ, and Pino adapters.
-- `src/modules/`: health, auth, evaluation actors, orders, payments, riders, and dispatch are implemented.
+- `src/modules/`: health, auth, evaluation actors, orders, payments, riders, dispatch, and tracking are implemented.
 - `src/modules/orders/`: order routes, state machine, transactions, idempotency, and integration tests.
 - `src/shared/`: shared HTTP errors.
 - `src/docs/`: OpenAPI document, expanded alongside actual routes.
@@ -69,7 +69,7 @@ The API process records a READY outbox intent in PostgreSQL. The worker performs
 
 `POST /api/riders/:id/location` accepts a rider's own Bearer JWT and JSON `{ "lat": 22.3039, "lng": 70.8022 }`. It returns `{ "riderId": "<uuid>", "timestamp": "<ISO-8601>" }`. Riders should ping every five seconds. Valid latitude is ±85.05112878 because Redis GEO uses Mercator; longitude is ±180. Missing or expired heartbeats make riders offline after `RIDER_OFFLINE_SECONDS` (default 60). Rider GPS history is not written to PostgreSQL.
 
-Redis uses `tomato:riders:geo` (GEOSET), `tomato:rider:{id}:heartbeat` (TTL string containing Redis server milliseconds), `tomato:riders:last-seen` (sorted set), and `tomato:rider:{id}:location` (Pub/Sub channel). A Lua update writes the location, heartbeat, and index atomically before publishing. Pub/Sub can lose events while a subscriber is disconnected; consumers must fetch a fresh authorized snapshot. No location subscription endpoint exists yet. A 30-second bounded cleanup sweep removes old GEO members only when their heartbeat is absent. Search always checks heartbeat independently of cleanup.
+Redis uses `tomato:riders:geo` (GEOSET), `tomato:rider:{id}:heartbeat` (TTL string containing Redis server milliseconds), `tomato:riders:last-seen` (sorted set), and `tomato:rider:{id}:location` (Pub/Sub channel). A Lua update writes the location, heartbeat, and index atomically before publishing. Pub/Sub can lose events while a subscriber is disconnected; consumers must fetch a fresh authorized snapshot. Location events reach clients only through authorized order tracking streams. A 30-second bounded cleanup sweep removes old GEO members only when their heartbeat is absent. Search always checks heartbeat independently of cleanup.
 
 The internal `findNearbyRiders(lat,lng,radiusKm,limit)` method uses Redis GEOSEARCH ordered by distance, then bulk filters heartbeats and PostgreSQL rider availability and `capacity - reservedCapacity - assignedCapacity`. The result is advisory; dispatch must recheck under PostgreSQL locks. `DISPATCH_RADIUS_KM` defaults to 5.
 
@@ -87,4 +87,19 @@ Run the API with `npm run dev` and the independent dispatch process with `npm ru
 
 `GET /api/riders/:id/offers` requires that rider's Bearer JWT and returns exactly `{ "offers": [{ "offer_id": "<uuid>", "order_id": "<uuid>" }] }`, or an empty array. `POST /api/riders/:id/offers/:offerId/accept` takes no body and returns `{ "assignment_id", "order_id", "rider_id" }`; identical retries return the same assignment. Offers are valid only while PENDING, before their database `expiresAt`, and while the order is READY. Acceptance does not mark the order PICKED_UP.
 
-READY writes an outbox intent in the same PostgreSQL transaction. The worker publishes that intent to the `tomato-dispatch` BullMQ queue and tries nearby eligible riders. PostgreSQL locks, uniqueness constraints, and trigger maintained counters protect reservations and assignments. A 30-second offer expiry schedules the next untried rider. If no rider qualifies, a bounded delayed retry and periodic recovery revisit the READY order. The outbox uses at-least-once delivery; duplicate jobs reread PostgreSQL state. Order and assignment events are published to ephemeral Redis Pub/Sub for future tracking, while PostgreSQL retains durable status history. No tracking subscription endpoint is provided in this phase.
+READY writes an outbox intent in the same PostgreSQL transaction. The worker publishes that intent to the `tomato-dispatch` BullMQ queue and tries nearby eligible riders. PostgreSQL locks, uniqueness constraints, and trigger maintained counters protect reservations and assignments. A 30-second offer expiry schedules the next untried rider. If no rider qualifies, a bounded delayed retry and periodic recovery revisit the READY order. The outbox uses at-least-once delivery; duplicate jobs reread PostgreSQL state. Order and assignment events are published to ephemeral Redis Pub/Sub, while PostgreSQL retains durable status history.
+
+## Live order tracking (Phase 9)
+
+`GET /api/orders/:id/track` opens an SSE stream for the customer owner, owning restaurant, assigned rider, or admin. Send the JWT in the `Authorization: Bearer` header. The first `order.snapshot` contains order/payment status, restaurant and delivery coordinates, assigned rider ID, fresh rider position or `null`, online state, last seen time, and an estimated ETA in seconds. It also includes `estimated_arrival_at`, `eta_calculated_at`, and relevant order timestamps. Offline GPS is never shown as current. Delivered orders have zero ETA; cancelled orders have unavailable ETA. Terminal streams send a final snapshot and close.
+
+The stream may send `order.status.updated`, `rider.assigned`, `rider.location.updated`, `rider.online.updated`, `eta.updated`, `order.delivered`, and `order.cancelled`. Each event has an `event:` line, JSON `data:` line, and a blank line. Heartbeats are SSE comments every `SSE_HEARTBEAT_INTERVAL_MS` (default 15000). The server disables proxy buffering where supported, closes streams at JWT expiry, and bounds slow-client buffering. The API and worker run independently; the worker publishes order/assignment events after commit through the outbox, while rider location updates publish after Redis storage succeeds.
+
+Each API process has one dedicated Redis subscriber connection shared across its SSE clients. It subscribes to `tomato:order:{orderId}:events` and, once assigned, `tomato:rider:{riderId}:location`; subscriptions are removed when no client needs them. Redis Pub/Sub is ephemeral. A reconnecting client receives a current authoritative snapshot, not historical replay or durable event IDs. Periodic snapshot refresh (default 15000 ms) and subscriber reconnect refresh recover current state after missed messages. ETA uses Haversine distance (Earth radius 6371 km), a road multiplier (default 1.3), average speed (default 20 km/h), and a 120-second pickup buffer before pickup. It is an estimate, not live traffic or road routing.
+
+```sh
+curl -N -H "Authorization: Bearer $TRACKING_JWT" \
+  http://localhost:3000/api/orders/ORDER_UUID/track
+```
+
+For a terminal client, use `npm run tracking:watch -- --order-id ORDER_UUID --base-url http://localhost:3000` with `TRACKING_JWT` supplied through the environment. The script prints events, coordinates, and ETA without printing the token, and exits on SIGINT. In browser code, use `fetch(url, { headers: { Authorization: 'Bearer ' + token } })` and read `response.body` as an SSE stream. Native `EventSource` cannot set this header; tokens are not accepted in the query string.

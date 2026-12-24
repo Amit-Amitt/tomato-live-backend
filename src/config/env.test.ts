@@ -21,6 +21,11 @@ describe('environment validation', () => {
       DISPATCH_RETRY_DELAY_MS: 2000,
       OUTBOX_POLL_INTERVAL_MS: 1000,
       DISPATCH_RECOVERY_INTERVAL_MS: 5000,
+      AVERAGE_RIDER_SPEED_KMH: 20,
+      ETA_ROAD_DISTANCE_MULTIPLIER: 1.3,
+      ETA_PICKUP_BUFFER_SECONDS: 120,
+      SSE_HEARTBEAT_INTERVAL_MS: 15000,
+      SSE_SNAPSHOT_REFRESH_INTERVAL_MS: 15000,
     });
   });
 
@@ -36,6 +41,12 @@ describe('environment validation', () => {
     );
     expect(() => parseEnvironment({ ...base, DISPATCH_WORKER_CONCURRENCY: '0' })).toThrow(
       'DISPATCH_WORKER_CONCURRENCY',
+    );
+    expect(() => parseEnvironment({ ...base, AVERAGE_RIDER_SPEED_KMH: '0' })).toThrow(
+      'AVERAGE_RIDER_SPEED_KMH',
+    );
+    expect(() => parseEnvironment({ ...base, ETA_ROAD_DISTANCE_MULTIPLIER: '0.5' })).toThrow(
+      'ETA_ROAD_DISTANCE_MULTIPLIER',
     );
   });
 

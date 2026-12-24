@@ -4,11 +4,68 @@ export const openApiDocument = {
     title: 'Tomato Live API',
     version: '0.1.0',
     description:
-      'Authentication, evaluation actors, orders, signed payments, and rider locations. Monetary values are integer minor units.',
+      'Authentication, evaluation actors, orders, signed payments, rider locations, dispatch, and live tracking. Monetary values are integer minor units.',
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     schemas: {
+      TrackingSnapshot: {
+        type: 'object',
+        required: [
+          'order_id',
+          'status',
+          'payment_status',
+          'restaurant',
+          'delivery',
+          'rider_id',
+          'rider_location',
+          'rider_online',
+          'rider_last_seen',
+          'eta_seconds',
+          'estimated_arrival_at',
+          'eta_calculated_at',
+          'eta_is_estimate',
+          'created_at',
+          'updated_at',
+          'status_updated_at',
+          'assigned_at',
+          'released_at',
+        ],
+        properties: {
+          order_id: { type: 'string', format: 'uuid' },
+          status: {
+            type: 'string',
+            enum: ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'],
+          },
+          payment_status: { type: 'string', enum: ['PENDING', 'SUCCEEDED', 'FAILED'] },
+          restaurant: { $ref: '#/components/schemas/Coordinate' },
+          delivery: { $ref: '#/components/schemas/Coordinate' },
+          rider_id: { type: 'string', format: 'uuid', nullable: true },
+          rider_location: { allOf: [{ $ref: '#/components/schemas/Coordinate' }], nullable: true },
+          rider_online: { type: 'boolean', nullable: true },
+          rider_last_seen: { type: 'string', format: 'date-time', nullable: true },
+          eta_seconds: {
+            type: 'integer',
+            minimum: 0,
+            nullable: true,
+            description: 'Estimated seconds until delivery; null when unavailable',
+          },
+          estimated_arrival_at: { type: 'string', format: 'date-time', nullable: true },
+          eta_calculated_at: { type: 'string', format: 'date-time' },
+          eta_is_estimate: { type: 'boolean', enum: [true] },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+          status_updated_at: { type: 'string', format: 'date-time', nullable: true },
+          assigned_at: { type: 'string', format: 'date-time', nullable: true },
+          released_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      Coordinate: {
+        type: 'object',
+        required: ['lat', 'lng'],
+        additionalProperties: false,
+        properties: { lat: { type: 'number' }, lng: { type: 'number' } },
+      },
       PaymentWebhookEvent: {
         type: 'object',
         required: ['id', 'type', 'data'],
@@ -120,6 +177,33 @@ export const openApiDocument = {
     },
   },
   paths: {
+    '/api/orders/{id}/track': {
+      get: {
+        summary: 'Stream authorized order tracking with Server-Sent Events',
+        security: [{ bearerAuth: [] }],
+        description:
+          'Send the Bearer JWT in the Authorization header. Customer owner, owning restaurant, assigned rider, or admin may subscribe. An order.snapshot arrives immediately; live changes are sent as order.status.updated, rider.assigned, rider.location.updated, rider.online.updated, eta.updated, order.delivered, and order.cancelled. Every data frame includes JSON and ends with a blank line. Heartbeats are SSE comments. Delivered and cancelled streams send a final snapshot and close. Redis Pub/Sub is ephemeral: reconnect for a fresh authoritative snapshot; historical event replay and durable event IDs are not provided. Use fetch or curl because native EventSource cannot set a Bearer header.',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': {
+            description: 'Open SSE stream. First event is order.snapshot.',
+            content: {
+              'text/event-stream': {
+                schema: { type: 'string' },
+                example:
+                  'event: order.snapshot\ndata: {"order_id":"4d580171-9eb1-4a82-9fed-1afad2ef6226","status":"READY"}\n\n',
+              },
+            },
+          },
+          '400': { description: 'Invalid order ID' },
+          '401': { description: 'Missing or invalid JWT' },
+          '403': { description: 'Actor cannot read this order' },
+          '404': { description: 'Order not found' },
+        },
+      },
+    },
     '/api/riders/{id}/offers': {
       get: {
         summary: 'List valid pending offers for the authenticated rider',

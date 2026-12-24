@@ -11,6 +11,7 @@ declare module 'jsonwebtoken' {
     sub?: string;
     actorId?: unknown;
     role?: unknown;
+    exp?: unknown;
   }
   export function sign(
     payload: object,

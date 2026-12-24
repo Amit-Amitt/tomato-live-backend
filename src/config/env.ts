@@ -32,6 +32,11 @@ export const envSchema = z.object({
   DISPATCH_RETRY_DELAY_MS: z.coerce.number().int().min(100).max(60000).default(2000),
   OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(1000),
   DISPATCH_RECOVERY_INTERVAL_MS: z.coerce.number().int().min(100).max(300000).default(5000),
+  AVERAGE_RIDER_SPEED_KMH: z.coerce.number().positive().finite().max(200).default(20),
+  ETA_ROAD_DISTANCE_MULTIPLIER: z.coerce.number().finite().min(1).max(10).default(1.3),
+  ETA_PICKUP_BUFFER_SECONDS: z.coerce.number().int().min(0).max(3600).default(120),
+  SSE_HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(15000),
+  SSE_SNAPSHOT_REFRESH_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(15000),
   EVAL_MODE: z
     .enum(['true', 'false'])
     .default('false')

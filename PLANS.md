@@ -1,5 +1,11 @@
 # Tomato Live implementation plan
 
+## Progress: Phase 9 real-time order tracking 2026-12-25
+
+- Added authenticated `GET /api/orders/:id/track` with immediate authoritative snapshot, status/assignment/location/online/ETA events, terminal close, heartbeat comments, bounded backpressure, JWT expiry close, and graceful shutdown. A shared dedicated Redis subscriber reference-counts order and assigned-rider channels; reconnect and periodic refresh repair current state after missed Pub/Sub events. The snapshot/subscription gap is closed by a second authoritative read. No SSE event IDs or historical replay are promised because Redis Pub/Sub is ephemeral.
+- Added Haversine and deterministic configurable ETA (speed 20 km/h, road multiplier 1.3, pickup buffer 120 seconds by default), with null ETA for missing or offline GPS and cancelled orders, zero ETA for delivered orders. Added the tracking demo script, OpenAPI route/schema, README usage, and architecture sequence diagram. No database schema migration was needed.
+- Real PostgreSQL/Redis HTTP integration tests cover authorization, stream formatting and headers, snapshots, heartbeat, assignment, rider GPS, ETA, offline transition, status/delivery, multiple clients and order isolation, missed-event refresh, Redis reconnect, actual worker-to-API outbox publication, backpressure, and connection cleanup. Unit tests cover Haversine and ETA edge cases. On 2026-12-25, `npm run build`, `npm run typecheck`, and `npm run lint` passed; `npm test` passed 12 suites and 123 tests. The existing 100-rider/300-order dispatch stress run passed in 7,889 ms during the final full suite.
+
 ## Progress: Phase 8 asynchronous dispatch 2026-12-24
 
 - Added `tomato-dispatch` BullMQ jobs, a PostgreSQL `FOR UPDATE SKIP LOCKED` outbox publisher, worker-side nearest rider reservation, 30-second offers, rider offer listing/acceptance endpoints, delayed expiration, bounded retry rounds, and periodic recovery. READY still performs no dispatch work in its HTTP request. Capacity is maintained by the existing database triggers and checked under the order → rider → offer lock order.
@@ -84,7 +90,7 @@ The user requested the foundation portion of Phase 0, calling it "Phase 1: Backe
 
 ## Phase 3 — tracking and AI support
 
-1. Implement authorized `GET /api/orders/:id/track` SSE with initial snapshot, status/location/ETA events, heartbeat, and reconnect via event IDs. Use Redis Pub/Sub for fanout and PostgreSQL/outbox for durable status changes.
+1. Implement authorized `GET /api/orders/:id/track` SSE with initial snapshot, status/location/ETA events, heartbeat, and reconnect with a fresh authoritative snapshot. Redis Pub/Sub provides ephemeral fanout; PostgreSQL/outbox store durable status changes. The later Phase 9 request explicitly rules out invented event IDs and replay guarantees.
 2. Calculate ETA from current route distance, configurable speed assumptions, and update on rider pings or status changes. Clearly expose unavailable ETA when rider data is stale.
 3. Implement `POST /api/support/ask` using OpenAI SDK tool calling. Restrict tools to authorized order reads and delay classification inputs. Construct answers from tool outputs, with no invented state; add deterministic fallback and delayed-order classification for ops.
 

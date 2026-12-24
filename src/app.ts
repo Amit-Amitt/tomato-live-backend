@@ -16,6 +16,8 @@ import { paymentRouter } from './modules/payments/payment.routes';
 import type { WebhookConfig } from './modules/payments/payment.types';
 import { riderRouter } from './modules/riders/rider.routes';
 import { offerRouter } from './modules/dispatch/offer.routes';
+import { trackingRouter } from './modules/tracking/tracking.routes';
+import type { EtaConfig, SseConfig } from './modules/tracking/tracking.types';
 
 export type AppDependencies = {
   prisma: PrismaClient;
@@ -25,6 +27,8 @@ export type AppDependencies = {
   webhook?: WebhookConfig;
   riderOfflineSeconds?: number;
   dispatchRadiusKm?: number;
+  eta?: EtaConfig;
+  sse?: SseConfig;
 };
 
 export function createApp(
@@ -61,6 +65,23 @@ export function createApp(
       ),
     );
     app.use(offerRouter(dependencies.prisma, dependencies.tokens));
+    const tracking = trackingRouter(
+      dependencies.prisma,
+      dependencies.redis,
+      dependencies.tokens,
+      logger,
+      dependencies.eta ?? {
+        averageSpeedKmh: 20,
+        roadDistanceMultiplier: 1.3,
+        pickupBufferSeconds: 120,
+      },
+      dependencies.sse ?? {
+        heartbeatIntervalMs: 15000,
+        snapshotRefreshIntervalMs: 15000,
+      },
+    );
+    app.use(tracking.router);
+    app.locals.sseManager = tracking.manager;
   }
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFound);

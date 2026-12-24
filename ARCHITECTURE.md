@@ -1,8 +1,38 @@
 # Proposed architecture and database design
 
+## Real-time order tracking implemented 2026-12-25
+
+`GET /api/orders/:id/track` authenticates a Bearer JWT and applies the same order read ownership rule as `GET /api/orders/:id` before sending SSE headers. The first event is `order.snapshot`, read from PostgreSQL plus the rider's current Redis heartbeat and GEO position. Snapshots contain only the order's status, payment state, coordinates, assignment, freshness, ETA, and timestamps. No rider location is presented when the heartbeat has expired. The stream emits status, assignment, location, online, ETA, cancellation, and delivery events from differences between authoritative snapshots. Delivered and cancelled streams emit a final snapshot and close. A heartbeat comment and periodic refresh each default to 15 seconds; the JWT expiry closes longer-lived streams.
+
+The API process uses one dedicated ioredis subscriber, shared across all SSE clients, with reference-counted order and assigned-rider channels. Rider subscriptions follow assignment changes. `tomato:order:{orderId}:events` is published by the worker's outbox publisher after a committed status or assignment change; `tomato:rider:{riderId}:location` is published by the rider location Lua update after storage succeeds. Pub/Sub can lose events. On connect, the API reads a snapshot, subscribes, then reads again to close the setup race. On subscriber reconnect it restores subscriptions and sends a fresh snapshot; a periodic authoritative refresh also repairs current state after missed messages. There are no durable SSE event IDs and no historical replay guarantee. Client writes stop when the response backpressures; a drain requests a new snapshot, and a client blocked for 30 seconds is closed. The API closes streams and the subscriber on graceful shutdown.
+
+Haversine distance uses radius 6371 km and clamps floating-point inputs before `asin`. Before pickup, ETA is rider-to-restaurant plus restaurant-to-delivery road-adjusted travel and a pickup buffer. After pickup, it is rider-to-delivery travel. Defaults are 20 km/h, multiplier 1.3, and 120 seconds pickup; configuration is validated. ETA is marked as an estimate. Missing or offline GPS and cancelled orders return unavailable ETA; delivered orders return zero. The calculation does not use live traffic or road routing.
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant API
+  participant PG as PostgreSQL
+  participant Redis
+  participant Worker
+  Client->>API: GET /api/orders/:id/track with Bearer JWT
+  API->>PG: Authenticate and authorize order
+  API->>Redis: Read rider heartbeat and GEO
+  API-->>Client: order.snapshot SSE
+  API->>Redis: Subscribe to order and assigned rider
+  API->>PG: Refresh snapshot after subscribing
+  Worker->>PG: Commit order or assignment change
+  Worker->>Redis: Publish committed order event
+  Redis-->>API: Order or rider location notification
+  API->>PG: Read current order state
+  API->>Redis: Read current rider presence
+  API-->>Client: Status, assignment, location, ETA SSE
+  API-->>Client: Heartbeat comments and periodic snapshots
+```
+
 ## Asynchronous dispatch implemented 2026-12-24
 
-READY writes `dispatch_requested` to PostgreSQL outbox inside the order status transaction. The separate worker process polls up to 50 unpublished rows with `FOR UPDATE SKIP LOCKED` inside a transaction. It adds a BullMQ `dispatch.order` job with deterministic ID `outbox_<event UUID>` and marks the row published only after queue insertion. Failed publication increments `attempts` and retries with exponential backoff capped at 30 seconds. Two publishers cannot claim the same row at once. A crash after queue insertion but before the database commit can enqueue a duplicate; the dispatch consumer always rereads order, offer, assignment, and rider state under PostgreSQL locks. Other outbox types (`order_status_changed`, `assignment_created`) publish to `tomato:order:{id}:events` for future authorized tracking. Pub/Sub delivery is ephemeral; status history and assignments remain durable in PostgreSQL. Unknown outbox event types are logged and remain unpublished for investigation.
+READY writes `dispatch_requested` to PostgreSQL outbox inside the order status transaction. The separate worker process polls up to 50 unpublished rows with `FOR UPDATE SKIP LOCKED` inside a transaction. It adds a BullMQ `dispatch.order` job with deterministic ID `outbox_<event UUID>` and marks the row published only after queue insertion. Failed publication increments `attempts` and retries with exponential backoff capped at 30 seconds. Two publishers cannot claim the same row at once. A crash after queue insertion but before the database commit can enqueue a duplicate; the dispatch consumer always rereads order, offer, assignment, and rider state under PostgreSQL locks. Other outbox types (`order_status_changed`, `assignment_created`) publish to `tomato:order:{id}:events` for authorized tracking. Pub/Sub delivery is ephemeral; status history and assignments remain durable in PostgreSQL. Unknown outbox event types are logged and remain unpublished for investigation.
 
 The BullMQ queue is `tomato-dispatch` with jobs `dispatch.order` and `offer.expire`, five attempts, exponential retry backoff, and configurable worker concurrency. Job IDs use underscores because BullMQ disallows colons in custom IDs. The worker searches Redis GEO within `DISPATCH_RADIUS_KM` (default 5), filters fresh heartbeats and PostgreSQL capacity, and tries nearest candidates in distance order. `DispatchOffer.round` records which riders were already offered in the current round; exhaustion increments `Order.dispatchRound` and stores `dispatchNextAttemptAt`. A delayed retry uses exponential backoff from `DISPATCH_RETRY_DELAY_MS`, capped at 30 seconds. A rider who becomes available later can therefore be reconsidered in a new round. Redis results are advisory: the worker locks and rechecks PostgreSQL before inserting an offer.
 
@@ -36,7 +66,7 @@ sequenceDiagram
 
 `POST /api/riders/:id/location` requires a current RIDER JWT whose actor ID matches the path UUID. The strict JSON body is `{lat,lng}`; latitude is bounded to Redis GEO's Mercator range ±85.05112878 and longitude to ±180. A successful request returns `{riderId,timestamp}` with an ISO timestamp. Redis keeps only the latest position, not a PostgreSQL GPS history. Invalid role, ownership, rider existence, and coordinates use the common error envelope. The rider profile's `available` flag affects candidate search, but a temporarily offline rider is not deleted or unassigned.
 
-The shared `RiderLocationService` writes `tomato:riders:geo` with `GEOADD` (longitude first), `tomato:rider:{id}:heartbeat` with a configurable `RIDER_OFFLINE_SECONDS` TTL (default 60), and sorted set `tomato:riders:last-seen` using Redis server milliseconds. One Lua script serializes these writes and publishes `rider.location.updated` on `tomato:rider:{id}:location` after storage succeeds. Pub/Sub is ephemeral; subscribers can miss messages and must read the current authorized snapshot on connect or reconnect. Future SSE code must authenticate and authorize the order before subscribing and use a dedicated Redis subscriber connection. The timestamp in the event is generated by the API server immediately before the atomic Redis write; the heartbeat and response timestamp use Redis server time.
+The shared `RiderLocationService` writes `tomato:riders:geo` with `GEOADD` (longitude first), `tomato:rider:{id}:heartbeat` with a configurable `RIDER_OFFLINE_SECONDS` TTL (default 60), and sorted set `tomato:riders:last-seen` using Redis server milliseconds. One Lua script serializes these writes and publishes `rider.location.updated` on `tomato:rider:{id}:location` after storage succeeds. Pub/Sub is ephemeral; subscribers can miss messages and must read the current authorized snapshot on connect or reconnect. SSE authenticates and authorizes the order before subscribing and uses a dedicated Redis subscriber connection. The timestamp in the event is generated by the API server immediately before the atomic Redis write; the heartbeat and response timestamp use Redis server time.
 
 `findNearbyRiders(lat,lng,radiusKm,limit)` uses `GEOSEARCH ... FROMLONLAT ... BYRADIUS ... km ASC WITHDIST WITHCOORD`. It reads all geographic candidates within the configured `DISPATCH_RADIUS_KM` (default 5) before applying the result limit, so unavailable nearer riders cannot hide eligible farther riders. A bulk `MGET` filters expired heartbeats; one PostgreSQL `findMany` filters missing or unavailable profiles and computes `capacity - reservedCapacity - assignedCapacity`. Results are distance ordered and advisory. The future dispatch worker must lock PostgreSQL rows and recheck capacity before an offer or assignment.
 
@@ -122,7 +152,7 @@ The basic algorithm offers one order at a time to one rider. A rider may have se
 
 ## Tracking and ETA
 
-The location API validates coordinates and timestamp, authenticates the rider, and updates Redis GEO/last-seen. At five-second pings and 100 riders, this is a small write load; Redis stores only latest positions rather than every ping in PostgreSQL. A background sweep or read-time freshness check treats riders silent for 60 seconds as offline. Location updates for assigned riders publish throttled tracking events. An SSE subscriber receives an authorized snapshot immediately, then status, location, and ETA updates; heartbeat comments keep connections alive. Event IDs plus status-event replay handle reconnects. Redis Pub/Sub is ephemeral, so status events are recoverable from PostgreSQL; a reconnect refreshes the latest location and ETA. Per-order channel authorization is checked before subscription.
+The location API validates coordinates and timestamp, authenticates the rider, and updates Redis GEO/last-seen. At five-second pings and 100 riders, Redis stores only latest positions rather than every ping in PostgreSQL. A background sweep and read-time freshness check treat riders silent for 60 seconds as offline. Location updates for assigned riders trigger tracking refreshes. An SSE subscriber receives an authorized snapshot immediately, then status, location, and ETA updates; heartbeat comments keep connections alive. Redis Pub/Sub is ephemeral, so reconnects and periodic refreshes read current PostgreSQL and Redis state. Per-order authorization is checked before subscription.
 
 ETA uses rider-to-restaurant distance before pickup and rider-to-customer distance after pickup, with a documented speed and preparation assumption. Return ETA as seconds or an ISO arrival timestamp consistently in OpenAPI. Recompute after material location/status changes; report unknown when no fresh rider location exists. An approximation is acceptable if clearly labeled and monotonic expectations are tested within tolerance.
 

@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { UserRole, type PrismaClient } from '@prisma/client';
 import { AppError } from '../../shared/errors';
 
-export type Principal = { userId: string; actorId: string; role: UserRole };
+export type Principal = { userId: string; actorId: string; role: UserRole; expiresAt?: number };
 export type TokenConfig = { secret: string; expiresInSeconds: number };
 
 export function issueAccessToken(principal: Principal, config: TokenConfig): string {
@@ -31,7 +31,12 @@ export function verifyAccessToken(token: string, config: TokenConfig): Principal
     ) {
       throw new Error('Invalid token claims');
     }
-    return { userId: payload.sub, actorId: payload.actorId, role: payload.role as UserRole };
+    return {
+      userId: payload.sub,
+      actorId: payload.actorId,
+      role: payload.role as UserRole,
+      expiresAt: typeof payload.exp === 'number' ? payload.exp * 1000 : undefined,
+    };
   } catch {
     throw new AppError(401, 'UNAUTHORIZED', 'Invalid or expired token');
   }

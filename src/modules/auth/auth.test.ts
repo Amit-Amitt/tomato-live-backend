@@ -30,7 +30,8 @@ describe('JWT and authentication', () => {
   it('signs and verifies valid claims, rejecting tampered, expired, and wrong-algorithm tokens', () => {
     const principal = { userId: 'user-id', actorId: 'actor-id', role: 'RIDER' as const };
     const token = issueAccessToken(principal, tokens);
-    expect(verifyAccessToken(token, tokens)).toEqual(principal);
+    expect(verifyAccessToken(token, tokens)).toMatchObject(principal);
+    expect(verifyAccessToken(token, tokens).expiresAt).toBeGreaterThan(Date.now());
     expect(() => verifyAccessToken(`${token.slice(0, -2)}xx`, tokens)).toThrow(
       'Invalid or expired token',
     );
