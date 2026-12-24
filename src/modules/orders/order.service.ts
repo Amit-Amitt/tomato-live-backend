@@ -143,6 +143,14 @@ export class OrderService {
       await tx.orderStatusHistory.create({
         data: { orderId: id, actorId: actor.userId, fromStatus: order.status, toStatus: next },
       });
+      await tx.outboxEvent.create({
+        data: {
+          aggregateType: 'order',
+          aggregateId: id,
+          eventType: 'order_status_changed',
+          payload: { orderId: id, fromStatus: order.status, status: next },
+        },
+      });
       if (next === 'READY')
         await tx.outboxEvent.create({
           data: {

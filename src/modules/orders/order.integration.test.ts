@@ -342,6 +342,7 @@ describe('orders with isolated PostgreSQL', () => {
   });
   it('rolls back READY and history when its outbox insert fails', async () => {
     const id = await accepted();
+    const outboxBefore = await prisma.outboxEvent.count({ where: { aggregateId: id } });
     await prisma.$executeRawUnsafe(
       `CREATE FUNCTION test_reject_dispatch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."eventType" = 'dispatch_requested' THEN RAISE EXCEPTION 'test rejection'; END IF; RETURN NEW; END; $$`,
     );
@@ -358,6 +359,6 @@ describe('orders with isolated PostgreSQL', () => {
     expect(
       await prisma.orderStatusHistory.count({ where: { orderId: id, toStatus: 'READY' } }),
     ).toBe(0);
-    expect(await prisma.outboxEvent.count({ where: { aggregateId: id } })).toBe(0);
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: id } })).toBe(outboxBefore);
   });
 });

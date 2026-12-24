@@ -1,5 +1,37 @@
 # Proposed architecture and database design
 
+## Asynchronous dispatch implemented 2026-12-24
+
+READY writes `dispatch_requested` to PostgreSQL outbox inside the order status transaction. The separate worker process polls up to 50 unpublished rows with `FOR UPDATE SKIP LOCKED` inside a transaction. It adds a BullMQ `dispatch.order` job with deterministic ID `outbox_<event UUID>` and marks the row published only after queue insertion. Failed publication increments `attempts` and retries with exponential backoff capped at 30 seconds. Two publishers cannot claim the same row at once. A crash after queue insertion but before the database commit can enqueue a duplicate; the dispatch consumer always rereads order, offer, assignment, and rider state under PostgreSQL locks. Other outbox types (`order_status_changed`, `assignment_created`) publish to `tomato:order:{id}:events` for future authorized tracking. Pub/Sub delivery is ephemeral; status history and assignments remain durable in PostgreSQL. Unknown outbox event types are logged and remain unpublished for investigation.
+
+The BullMQ queue is `tomato-dispatch` with jobs `dispatch.order` and `offer.expire`, five attempts, exponential retry backoff, and configurable worker concurrency. Job IDs use underscores because BullMQ disallows colons in custom IDs. The worker searches Redis GEO within `DISPATCH_RADIUS_KM` (default 5), filters fresh heartbeats and PostgreSQL capacity, and tries nearest candidates in distance order. `DispatchOffer.round` records which riders were already offered in the current round; exhaustion increments `Order.dispatchRound` and stores `dispatchNextAttemptAt`. A delayed retry uses exponential backoff from `DISPATCH_RETRY_DELAY_MS`, capped at 30 seconds. A rider who becomes available later can therefore be reconsidered in a new round. Redis results are advisory: the worker locks and rechecks PostgreSQL before inserting an offer.
+
+All competing flows use **order row → rider row(s) sorted by UUID → offer/assignment rows**. Offer insertion under those locks triggers one reserved slot. Acceptance locks the same rows, uses database time to reject a late offer, changes PENDING to ACCEPTED (trigger releases reservation), then inserts the unique assignment (trigger consumes assigned capacity), all in one transaction. The database checks `reservedCapacity + assignedCapacity <= capacity` and rejects negative counters. Expiry uses database `expiresAt`, changes PENDING to EXPIRED once, and requests the next candidate. Cancellation and delivery already use the same lock order and release counters through the triggers. Serialization failures and deadlocks receive two bounded retries. No HTTP handler creates an offer or assignment; the acceptance endpoint is the rider's explicit action.
+
+Recovery runs every `DISPATCH_RECOVERY_INTERVAL_MS` (default 5000). Bounded indexed scans expire overdue offers, reissue delayed expiration jobs, enqueue READY orders without an assignment or valid offer, and revisit retry-due orders. The outbox poll revisits due unpublished events every `OUTBOX_POLL_INTERVAL_MS` (default 1000). A rotating 100-rider audit compares stored capacity counters with active offers and assignments and logs violations without silently changing counters. Recovery and dispatch jobs are safe to replay after crashes; PostgreSQL constraints remain the final guard. Expiration jobs may be duplicated, but their transaction is idempotent.
+
+```mermaid
+sequenceDiagram
+  participant API
+  participant PG as PostgreSQL
+  participant Pub as Outbox publisher
+  participant Q as BullMQ
+  participant W as Dispatch worker
+  participant Rider
+  API->>PG: READY + dispatch_requested (one transaction)
+  Pub->>PG: Lock unpublished outbox row
+  Pub->>Q: Add dispatch.order with deterministic ID
+  Pub->>PG: Mark event published
+  Q->>W: Deliver dispatch.order
+  W->>PG: Lock order, rider; create PENDING offer
+  W->>Q: Schedule offer.expire
+  Rider->>API: POST offer acceptance
+  API->>PG: Lock order, rider, offer; accept + assign
+  Q-->>W: Expiration if still pending
+  W->>PG: Expire offer; release reserved slot
+  W->>Q: Request next dispatch attempt
+```
+
 ## Rider location service implemented 2026-12-24
 
 `POST /api/riders/:id/location` requires a current RIDER JWT whose actor ID matches the path UUID. The strict JSON body is `{lat,lng}`; latitude is bounded to Redis GEO's Mercator range ±85.05112878 and longitude to ±180. A successful request returns `{riderId,timestamp}` with an ISO timestamp. Redis keeps only the latest position, not a PostgreSQL GPS history. Invalid role, ownership, rider existence, and coordinates use the common error envelope. The rider profile's `available` flag affects candidate search, but a temporarily offline rider is not deleted or unassigned.

@@ -57,13 +57,13 @@ Pass `--event-id evt_123` to replay the same event ID. The amount is in integer 
 - `src/worker.ts`: independent BullMQ worker startup and graceful shutdown.
 - `src/config/`: Zod environment validation.
 - `src/infrastructure/`: Prisma, ioredis, BullMQ, and Pino adapters.
-- `src/modules/`: health, auth, evaluation actors, and orders are implemented.
+- `src/modules/`: health, auth, evaluation actors, orders, payments, riders, and dispatch are implemented.
 - `src/modules/orders/`: order routes, state machine, transactions, idempotency, and integration tests.
 - `src/shared/`: shared HTTP errors.
 - `src/docs/`: OpenAPI document, expanded alongside actual routes.
 - `prisma/`: schema and migrations.
 
-The API process does not dispatch jobs. Later order state changes will record an outbox intent in PostgreSQL and the worker will perform dispatch asynchronously.
+The API process records a READY outbox intent in PostgreSQL. The worker performs dispatch asynchronously.
 
 # Rider locations (Phase 7)
 
@@ -80,3 +80,11 @@ npm run rider:simulate -- --riders 100 --duration-seconds 60 --base-url http://l
 ```
 
 To use existing actors, save a JSON array of `{ "id": "<rider UUID>", "token": "<JWT>" }` and pass `--existing /path/to/actors.json`. The simulator never logs tokens. `--lat` and `--lng` set the center; `--concurrency` (default 20) limits requests. `--pause-indices 0,1 --pause-after-seconds 15 --pause-seconds 65` tests offline/reconnect behavior. SIGINT ends the run and prints successes, failures, mean latency, and p95 latency.
+
+## Asynchronous dispatch (Phase 8)
+
+Run the API with `npm run dev` and the independent dispatch process with `npm run worker`. For compiled processes, run `npm run build`, `npm start`, and `npm run start:worker` in separate terminals. Apply additive migrations with `npm run db:deploy` before starting. Set `EVAL_MODE=true` on an evaluator deployment. The default offer timeout is 30 seconds. `DISPATCH_WORKER_CONCURRENCY`, `DISPATCH_RETRY_DELAY_MS`, `OUTBOX_POLL_INTERVAL_MS`, and `DISPATCH_RECOVERY_INTERVAL_MS` tune the worker; defaults are in `.env.example`.
+
+`GET /api/riders/:id/offers` requires that rider's Bearer JWT and returns exactly `{ "offers": [{ "offer_id": "<uuid>", "order_id": "<uuid>" }] }`, or an empty array. `POST /api/riders/:id/offers/:offerId/accept` takes no body and returns `{ "assignment_id", "order_id", "rider_id" }`; identical retries return the same assignment. Offers are valid only while PENDING, before their database `expiresAt`, and while the order is READY. Acceptance does not mark the order PICKED_UP.
+
+READY writes an outbox intent in the same PostgreSQL transaction. The worker publishes that intent to the `tomato-dispatch` BullMQ queue and tries nearby eligible riders. PostgreSQL locks, uniqueness constraints, and trigger maintained counters protect reservations and assignments. A 30-second offer expiry schedules the next untried rider. If no rider qualifies, a bounded delayed retry and periodic recovery revisit the READY order. The outbox uses at-least-once delivery; duplicate jobs reread PostgreSQL state. Order and assignment events are published to ephemeral Redis Pub/Sub for future tracking, while PostgreSQL retains durable status history. No tracking subscription endpoint is provided in this phase.

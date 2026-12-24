@@ -120,6 +120,97 @@ export const openApiDocument = {
     },
   },
   paths: {
+    '/api/riders/{id}/offers': {
+      get: {
+        summary: 'List valid pending offers for the authenticated rider',
+        security: [{ bearerAuth: [] }],
+        description:
+          'RIDER JWT for the same rider ID. Only PENDING offers with database expiresAt in the future for READY orders are returned. The response uses the exact evaluator field names.',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': {
+            description: 'Current offers',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['offers'],
+                  additionalProperties: false,
+                  properties: {
+                    offers: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['offer_id', 'order_id'],
+                        additionalProperties: false,
+                        properties: {
+                          offer_id: { type: 'string', format: 'uuid' },
+                          order_id: { type: 'string', format: 'uuid' },
+                        },
+                      },
+                    },
+                  },
+                },
+                example: {
+                  offers: [
+                    {
+                      offer_id: '4d580171-9eb1-4a82-9fed-1afad2ef6226',
+                      order_id: '7ed2f107-987e-46c6-af47-c39352f08c70',
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          '400': { description: 'Invalid rider ID' },
+          '401': { description: 'Missing or invalid JWT' },
+          '403': { description: 'Wrong role or rider ID' },
+        },
+      },
+    },
+    '/api/riders/{id}/offers/{offerId}/accept': {
+      post: {
+        summary: 'Accept one unexpired offer atomically',
+        security: [{ bearerAuth: [] }],
+        description:
+          'RIDER JWT for the same rider ID. No request body. Before expiresAt, an acceptance transfers one reserved capacity slot to an assigned slot in a PostgreSQL transaction. A repeated acceptance returns the same assignment. The order remains READY until the assigned rider explicitly marks PICKED_UP.',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          {
+            name: 'offerId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Assignment created or replayed',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['assignment_id', 'order_id', 'rider_id'],
+                  additionalProperties: false,
+                  properties: {
+                    assignment_id: { type: 'string', format: 'uuid' },
+                    order_id: { type: 'string', format: 'uuid' },
+                    rider_id: { type: 'string', format: 'uuid' },
+                  },
+                },
+              },
+            },
+          },
+          '400': { description: 'Invalid rider or offer ID' },
+          '401': { description: 'Missing or invalid JWT' },
+          '403': { description: 'Wrong role, rider ID, or offer owner' },
+          '404': { description: 'Offer does not exist' },
+          '409': { description: 'Offer closed or expired, or order no longer READY' },
+        },
+      },
+    },
     '/api/riders/{id}/location': {
       post: {
         summary: 'Update the authenticated rider location and heartbeat',

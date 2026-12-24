@@ -27,6 +27,11 @@ export const envSchema = z.object({
   PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
   RIDER_OFFLINE_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
   DISPATCH_RADIUS_KM: z.coerce.number().positive().finite().max(1000).default(5),
+  OFFER_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
+  DISPATCH_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
+  DISPATCH_RETRY_DELAY_MS: z.coerce.number().int().min(100).max(60000).default(2000),
+  OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(1000),
+  DISPATCH_RECOVERY_INTERVAL_MS: z.coerce.number().int().min(100).max(300000).default(5000),
   EVAL_MODE: z
     .enum(['true', 'false'])
     .default('false')

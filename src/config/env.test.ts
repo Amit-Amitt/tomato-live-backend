@@ -16,6 +16,11 @@ describe('environment validation', () => {
       PAYMENT_WEBHOOK_TOLERANCE_SECONDS: 300,
       RIDER_OFFLINE_SECONDS: 60,
       DISPATCH_RADIUS_KM: 5,
+      OFFER_TIMEOUT_SECONDS: 30,
+      DISPATCH_WORKER_CONCURRENCY: 10,
+      DISPATCH_RETRY_DELAY_MS: 2000,
+      OUTBOX_POLL_INTERVAL_MS: 1000,
+      DISPATCH_RECOVERY_INTERVAL_MS: 5000,
     });
   });
 
@@ -25,6 +30,12 @@ describe('environment validation', () => {
     );
     expect(() => parseEnvironment({ ...base, DISPATCH_RADIUS_KM: '0' })).toThrow(
       'DISPATCH_RADIUS_KM',
+    );
+    expect(() => parseEnvironment({ ...base, OFFER_TIMEOUT_SECONDS: '0' })).toThrow(
+      'OFFER_TIMEOUT_SECONDS',
+    );
+    expect(() => parseEnvironment({ ...base, DISPATCH_WORKER_CONCURRENCY: '0' })).toThrow(
+      'DISPATCH_WORKER_CONCURRENCY',
     );
   });
 

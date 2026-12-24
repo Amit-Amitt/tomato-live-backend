@@ -15,6 +15,7 @@ import { orderRouter } from './modules/orders/order.routes';
 import { paymentRouter } from './modules/payments/payment.routes';
 import type { WebhookConfig } from './modules/payments/payment.types';
 import { riderRouter } from './modules/riders/rider.routes';
+import { offerRouter } from './modules/dispatch/offer.routes';
 
 export type AppDependencies = {
   prisma: PrismaClient;
@@ -59,6 +60,7 @@ export function createApp(
         dependencies.dispatchRadiusKm,
       ),
     );
+    app.use(offerRouter(dependencies.prisma, dependencies.tokens));
   }
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFound);

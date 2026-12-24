@@ -86,29 +86,33 @@ model Rider {
 }
 
 model Order {
-  id                String               @id @default(uuid()) @db.Uuid
-  customerId        String               @db.Uuid
-  restaurantId      String               @db.Uuid
-  status            OrderStatus          @default(PLACED)
-  totalMinor        BigInt               @db.BigInt
-  deliveryLatitude  Decimal              @db.Decimal(9, 6)
-  deliveryLongitude Decimal              @db.Decimal(9, 6)
-  version           Int                  @default(0)
-  createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @updatedAt
-  customer          User                 @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
-  restaurant        Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  items             OrderItem[]
-  payments          Payment[]
-  webhookEvents     WebhookEvent[]
-  offers            DispatchOffer[]
-  assignment        Assignment?
-  idempotencyKeys   IdempotencyKey[]
-  statusHistory     OrderStatusHistory[]
+  id                    String               @id @default(uuid()) @db.Uuid
+  customerId            String               @db.Uuid
+  restaurantId          String               @db.Uuid
+  status                OrderStatus          @default(PLACED)
+  totalMinor            BigInt               @db.BigInt
+  deliveryLatitude      Decimal              @db.Decimal(9, 6)
+  deliveryLongitude     Decimal              @db.Decimal(9, 6)
+  version               Int                  @default(0)
+  dispatchRound         Int                  @default(1)
+  dispatchNextAttemptAt DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  customer              User                 @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  restaurant            Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  items                 OrderItem[]
+  payments              Payment[]
+  webhookEvents         WebhookEvent[]
+  offers                DispatchOffer[]
+  assignment            Assignment?
+  idempotencyKeys       IdempotencyKey[]
+  statusHistory         OrderStatusHistory[]
 
   @@index([customerId, createdAt])
   @@index([restaurantId, status])
   @@index([status, createdAt])
+  @@index([status, dispatchNextAttemptAt, createdAt])
+  @@index([status, id])
   @@map("orders")
 }
 
@@ -167,6 +171,7 @@ model DispatchOffer {
   orderId    String      @db.Uuid
   riderId    String      @db.Uuid
   attempt    Int
+  round      Int         @default(1)
   status     OfferStatus @default(PENDING)
   expiresAt  DateTime
   createdAt  DateTime    @default(now())
@@ -178,6 +183,8 @@ model DispatchOffer {
   @@unique([orderId, attempt])
   @@index([riderId, status])
   @@index([status, expiresAt])
+  @@index([orderId, round, riderId])
+  @@index([status, id])
   @@map("dispatch_offers")
 }
 
