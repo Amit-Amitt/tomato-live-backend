@@ -36,6 +36,14 @@ async function main(): Promise<void> {
     redis,
     tokens: { secret: env.JWT_SECRET, expiresInSeconds: env.JWT_EXPIRES_IN_SECONDS },
     evalMode: env.EVAL_MODE,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
+    rateLimit: {
+      enabled: env.RATE_LIMIT_ENABLED,
+      windowSeconds: env.RATE_LIMIT_WINDOW_SECONDS,
+      authLimit: env.RATE_LIMIT_AUTH_REQUESTS,
+      generalLimit: env.RATE_LIMIT_ACTOR_REQUESTS,
+      aiLimit: env.RATE_LIMIT_AI_REQUESTS,
+    },
     riderOfflineSeconds: env.RIDER_OFFLINE_SECONDS,
     dispatchRadiusKm: env.DISPATCH_RADIUS_KM,
     eta: {

@@ -48,6 +48,15 @@ export const envSchema = z.object({
   DELAY_ASSIGNMENT_SECONDS: z.coerce.number().int().min(1).max(86400).default(180),
   DELAY_PICKUP_SECONDS: z.coerce.number().int().min(1).max(86400).default(600),
   DELAY_DELIVERY_SECONDS: z.coerce.number().int().min(1).max(86400).default(1800),
+  RATE_LIMIT_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+  RATE_LIMIT_AUTH_REQUESTS: z.coerce.number().int().min(1).max(10000).default(30),
+  RATE_LIMIT_ACTOR_REQUESTS: z.coerce.number().int().min(1).max(100000).default(600),
+  RATE_LIMIT_AI_REQUESTS: z.coerce.number().int().min(1).max(10000).default(20),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(3).default(0),
   EVAL_MODE: z
     .enum(['true', 'false'])
     .default('false')

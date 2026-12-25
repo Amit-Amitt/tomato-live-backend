@@ -47,6 +47,8 @@ npm run test:contracts
 
 Configuration is validated at startup. `DATABASE_URL`, `REDIS_URL`, and a `JWT_SECRET` of at least 32 characters are required. `JWT_EXPIRES_IN_SECONDS` defaults to 3600. `EVAL_MODE` defaults to false and must be true on the evaluator deployment to expose `POST /api/eval/actors`. Keep secrets in `.env` or deployment secret storage, never in Git. Public registration creates only customers; evaluation actors have no password and use issued JWTs.
 
+Redis rate limiting is enabled by default. `RATE_LIMIT_ENABLED=false` disables it; the default 60-second window permits 30 login/register requests per IP, 600 general requests per verified actor, and 20 AI support requests per actor. `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_AUTH_REQUESTS`, `RATE_LIMIT_ACTOR_REQUESTS`, and `RATE_LIMIT_AI_REQUESTS` tune these limits. Exceeding a limit returns the standard `RATE_LIMITED` error with HTTP 429 and `Retry-After`. If Redis fails, auth and AI requests return 503; general API requests continue. Evaluation actor generation, signed webhooks, rider GPS updates, rider offer polling, and SSE tracking are exempt. Set `TRUST_PROXY_HOPS` only to the number of trusted reverse-proxy hops that exclusively front the API; it defaults to 0 so client-supplied forwarding headers cannot change the IP bucket.
+
 `PAYMENT_WEBHOOK_SECRET` is required; set it to `whsec_aiopen_r2_test` in the evaluator deployment environment. `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` defaults to 300. To sign and send a mock successful payment to a running API, use:
 
 ```sh

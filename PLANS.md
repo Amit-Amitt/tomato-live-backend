@@ -129,3 +129,9 @@ The user requested the foundation portion of Phase 0, calling it "Phase 1: Backe
 - Redis server binary 8.0.6 installed; the Docker Compose Redis 7 container is now healthy on `127.0.0.1:6379`.
 - `psql`/`pg_isready` have no host PostgreSQL client version/default cluster; PostgreSQL 16 is healthy in Docker Compose and available through `docker compose exec postgres psql`.
 - npm dependencies, foundation code, and tests were installed in the repository root during the foundation phase.
+
+## Phase 12 — rate limiting
+
+- Added a Redis Lua atomic fixed-window limiter with expiring per-identity keys, IP buckets for login/register, actor buckets for protected APIs, and a stricter support bucket.
+- Exempted documented high-volume evaluator, GPS, offer-polling, webhook, and SSE routes. Configured trusted proxy hop count and safe Redis failure behavior.
+- Verification: build, typecheck, lint, 7 focused rate-limit tests, and 11 evaluator contract tests passed. The isolated 300-order/100-rider EVALUATOR simulation passed in 15.8 seconds: 300 delivered, 0 HTTP 429, 0 failed requests, 0 double assignments, and 0 capacity violations. API latency p50/p95/p99 was 37.55/99.59/131.04 ms. See `reports/phase12/simulation-evaluator.json` for full measurements.

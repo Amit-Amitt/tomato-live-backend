@@ -4,7 +4,7 @@ export const openApiDocument = {
     title: 'Tomato Live API',
     version: '0.1.0',
     description:
-      'Authentication, evaluation actors, orders, signed payments, rider locations, dispatch, live tracking, and AI support. Monetary values are integer minor units.',
+      'Authentication, evaluation actors, orders, signed payments, rider locations, dispatch, live tracking, and AI support. Monetary values are integer minor units. Rate-limited routes return 429 with Retry-After and the standard error envelope; auth and AI routes return 503 if rate-limit Redis is unavailable. Evaluation actors, payment webhooks, GPS updates, offer polling, and SSE tracking are exempt.',
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
@@ -279,6 +279,8 @@ export const openApiDocument = {
           '401': { description: 'Missing or invalid JWT' },
           '403': { description: 'Order access denied' },
           '404': { description: 'Order not found' },
+          '429': { description: 'Actor AI limit exceeded; Retry-After header' },
+          '503': { description: 'Rate-limit Redis unavailable' },
         },
       },
     },
@@ -690,6 +692,8 @@ export const openApiDocument = {
           '201': { description: 'Customer created' },
           '400': { description: 'Invalid input' },
           '409': { description: 'Email exists' },
+          '429': { description: 'IP auth limit exceeded; Retry-After header' },
+          '503': { description: 'Rate-limit Redis unavailable' },
         },
       },
     },
@@ -715,6 +719,8 @@ export const openApiDocument = {
         responses: {
           '200': { description: 'Token and public user details' },
           '401': { description: 'Invalid credentials' },
+          '429': { description: 'IP auth limit exceeded; Retry-After header' },
+          '503': { description: 'Rate-limit Redis unavailable' },
         },
       },
     },
