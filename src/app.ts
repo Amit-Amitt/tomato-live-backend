@@ -23,6 +23,7 @@ import type { AiConfig } from './modules/support/ai.provider';
 import type { AiProvider, DelayThresholds } from './modules/support/support.types';
 import { defaultDelayThresholds } from './modules/support/delay-classifier.service';
 import { rateLimit, type RateLimitConfig } from './shared/rate-limit';
+import { allowedOrigins } from './shared/cors';
 
 export type AppDependencies = {
   prisma: PrismaClient;
@@ -40,6 +41,7 @@ export type AppDependencies = {
   delayThresholds?: DelayThresholds;
   rateLimit?: RateLimitConfig;
   trustProxyHops?: number;
+  corsOrigins?: string[];
 };
 
 export function createApp(
@@ -51,6 +53,7 @@ export function createApp(
   app.disable('x-powered-by');
   app.set('trust proxy', dependencies?.trustProxyHops ?? 0);
   app.use(pinoHttp({ logger, autoLogging: false }));
+  app.use(allowedOrigins(dependencies?.corsOrigins ?? []));
   if (dependencies?.webhook)
     app.use('/api/payments/webhook', paymentRouter(dependencies.prisma, dependencies.webhook));
   app.use(express.json({ limit: '1mb' }));

@@ -29,3 +29,7 @@ This maps the full challenge to verification. Phase 11 local results are recorde
 | Database schema | Payment, replay, history, and values | PostgreSQL integration tests for unique webhook IDs, customer-scoped idempotency, one successful payment/order, amount and coordinate checks, late-offer acceptance, status history, and transactional outbox writes. |
 
 Use Jest and Supertest for API tests; testcontainers or Docker Compose for PostgreSQL/Redis integration. Keep unit tests for pure state/ETA logic and integration tests for constraints and races. Record command, date, environment, and measured result when tests are actually run.
+
+# Demonstration frontend checks (2026-12-26)
+
+Frontend `npm run typecheck` and `npm run build` verify the React/Vite bundle. `src/shared/cors.test.ts` verifies exact approved origins, preflight, and rejection of other browser origins. Existing backend contract and integration suites remain the regression gate. The current API has no authorized global order/rider lists; the frontend therefore reports only accessible known orders and explicitly unavailable global metrics. Browser interactions and a live Vercel/Railway deployment require separate manual checks.

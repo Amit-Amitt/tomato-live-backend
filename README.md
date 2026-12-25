@@ -2,6 +2,8 @@
 
 The backend provides authentication, evaluation actors, orders, signed payments, rider locations, asynchronous dispatch, live order tracking, and AI-assisted support.
 
+The optional [demonstration frontend](frontend/README.md) lives in `/frontend` and can be deployed separately to Vercel.
+
 ## Requirements
 
 - Node.js 24 (local development version: 24.15.0)

@@ -1,5 +1,9 @@
 # Proposed architecture and database design
 
+## Demonstration frontend boundary
+
+The optional Vite frontend uses existing authenticated APIs only. Its session tokens stay in browser memory; SSE uses authenticated fetch. It has no global order or rider list, so dashboard totals are explicitly scoped to authorized order IDs opened in the current tab. Browser origins are checked against the API's `CORS_ORIGINS` allowlist; no payment signing or provider secrets are sent to the frontend. See `frontend/README.md`.
+
 ## Phase 14 Railway process layout
 
 One repository and build produce two persistent Railway services: `api` runs `npm start` and exposes HTTP/SSE, while `worker` runs `npm run start:worker` without a public port. Both use the same private PostgreSQL and Redis reference URLs. The API's single `npm run db:deploy` pre-deploy command applies migrations before the new API starts; manual release order updates the API before the worker because independently triggered GitHub deployments have no cross-service ordering guarantee. Node 24/npm 11 are declared in `package.json`. The API binds `0.0.0.0:$PORT`; Redis clients permit IPv4/IPv6 private-host lookup. SSE uses flushed headers, no-transform/no-buffering hints, and periodic heartbeats. See [deployment steps](docs/DEPLOYMENT.md).

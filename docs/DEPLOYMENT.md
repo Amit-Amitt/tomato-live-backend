@@ -13,6 +13,8 @@ Railway's [pre-deploy command](https://docs.railway.com/deployments/pre-deploy-c
 
 ## Variables
 
+For the optional Vercel demonstration frontend, set `CORS_ORIGINS` on the API to the exact approved Vercel origin (comma-separated for additional approved origins). Leave it empty if no cross-origin browser frontend is used. The frontend stores only its public API origin in `VITE_API_BASE_URL`; see [frontend setup](../frontend/README.md).
+
 Set these in Railway's Variables UI. Use reference variables for the same private database endpoints on both services; replace service names below if Railway named them differently. Never paste credentials into repository files or build commands.
 
 | Variable | `api` | `worker` | Value |

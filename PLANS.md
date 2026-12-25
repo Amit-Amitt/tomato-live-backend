@@ -1,5 +1,11 @@
 # Tomato Live implementation plan
 
+## Progress: demonstration frontend 2026-12-26
+
+- Added an optional Vite/React frontend in `/frontend` with customer, restaurant, rider, operations, support, and evaluator demo views. The dashboard scopes counts to authorized order IDs known in this browser tab; global counts and exact offer expiration remain explicitly unavailable because the API does not expose them. Demo payment stays with the existing signed server-side webhook workflow.
+- Added exact-origin `CORS_ORIGINS` validation at the Express boundary for browser access from an approved Vercel frontend. JWT roles, resource authorization, evaluator contracts, and payment verification are unchanged. Frontend tokens remain in memory; tracking uses authenticated fetch SSE and cleans up streams and GPS timers.
+- Frontend typecheck and production build passed under Node 24. Backend build, typecheck, lint, and full Jest passed: 16 suites and 145 tests, with one opt-in live AI test skipped. A local API/Vite smoke check returned 200 for a frontend deep link, proxied `/health`, and proxied `/docs`; the eval route returned validation 400 for an invalid request, approved CORS preflight returned 204, and an unapproved origin returned 403. Browser UI interaction, real payment completion from the demo lab, and a live Vercel/Railway deployment remain untested.
+
 ## Progress: Phase 14 Railway deployment preparation 2026-12-25
 
 - Added `docs/DEPLOYMENT.md` with two services from the same repository, shared private PostgreSQL/Redis references, Node 24/npm 11, build/start commands, one API pre-deploy `prisma migrate deploy`, disabled autodeploy and manual API-before-worker release order, variables, health/docs/SSE checks, and evaluator-only environment settings. No deployment was performed.
