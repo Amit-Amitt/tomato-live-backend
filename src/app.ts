@@ -18,6 +18,10 @@ import { riderRouter } from './modules/riders/rider.routes';
 import { offerRouter } from './modules/dispatch/offer.routes';
 import { trackingRouter } from './modules/tracking/tracking.routes';
 import type { EtaConfig, SseConfig } from './modules/tracking/tracking.types';
+import { supportRouter } from './modules/support/support.routes';
+import type { AiConfig } from './modules/support/ai.provider';
+import type { AiProvider, DelayThresholds } from './modules/support/support.types';
+import { defaultDelayThresholds } from './modules/support/delay-classifier.service';
 
 export type AppDependencies = {
   prisma: PrismaClient;
@@ -29,6 +33,10 @@ export type AppDependencies = {
   dispatchRadiusKm?: number;
   eta?: EtaConfig;
   sse?: SseConfig;
+  ai?: AiConfig;
+  aiProvider?: AiProvider;
+  aiMaxToolIterations?: number;
+  delayThresholds?: DelayThresholds;
 };
 
 export function createApp(
@@ -82,6 +90,23 @@ export function createApp(
     );
     app.use(tracking.router);
     app.locals.sseManager = tracking.manager;
+    app.use(
+      supportRouter(
+        dependencies.prisma,
+        dependencies.redis,
+        dependencies.tokens,
+        dependencies.ai ?? { model: 'gpt-4o-mini', timeoutMs: 15000, maxOutputTokens: 500 },
+        dependencies.aiMaxToolIterations ?? 5,
+        dependencies.eta ?? {
+          averageSpeedKmh: 20,
+          roadDistanceMultiplier: 1.3,
+          pickupBufferSeconds: 120,
+        },
+        dependencies.delayThresholds ?? defaultDelayThresholds,
+        dependencies.riderOfflineSeconds ?? 60,
+        dependencies.aiProvider,
+      ),
+    );
   }
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFound);

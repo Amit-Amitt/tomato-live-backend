@@ -4,11 +4,81 @@ export const openApiDocument = {
     title: 'Tomato Live API',
     version: '0.1.0',
     description:
-      'Authentication, evaluation actors, orders, signed payments, rider locations, dispatch, and live tracking. Monetary values are integer minor units.',
+      'Authentication, evaluation actors, orders, signed payments, rider locations, dispatch, live tracking, and AI support. Monetary values are integer minor units.',
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     schemas: {
+      SupportAsk: {
+        type: 'object',
+        required: ['order_id', 'question'],
+        additionalProperties: false,
+        properties: {
+          order_id: { type: 'string', format: 'uuid' },
+          question: { type: 'string', minLength: 3, maxLength: 1000 },
+        },
+      },
+      DelayClassification: {
+        type: 'object',
+        required: [
+          'order_id',
+          'reason_code',
+          'evidence',
+          'elapsed_seconds',
+          'threshold_seconds',
+          'inferred',
+          'classified_at',
+        ],
+        properties: {
+          order_id: { type: 'string', format: 'uuid' },
+          reason_code: {
+            type: 'string',
+            enum: [
+              'PAYMENT_PENDING',
+              'RESTAURANT_ACCEPTANCE_DELAY',
+              'RESTAURANT_PREPARATION_DELAY',
+              'NO_AVAILABLE_RIDER',
+              'RIDER_ASSIGNMENT_DELAY',
+              'RIDER_OFFLINE',
+              'PICKUP_DELAY',
+              'DELIVERY_DELAY',
+              'NO_DELAY',
+              'UNKNOWN',
+            ],
+          },
+          evidence: { type: 'array', items: { type: 'string' } },
+          elapsed_seconds: { type: 'integer', minimum: 0 },
+          threshold_seconds: { type: 'integer', nullable: true },
+          inferred: { type: 'boolean' },
+          classified_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      SupportAnswer: {
+        type: 'object',
+        required: [
+          'order_id',
+          'status',
+          'answer',
+          'mode',
+          'fallback_reason',
+          'delay',
+          'eta',
+          'location',
+        ],
+        properties: {
+          order_id: { type: 'string', format: 'uuid' },
+          status: {
+            type: 'string',
+            enum: ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'],
+          },
+          answer: { type: 'string' },
+          mode: { type: 'string', enum: ['tool_grounded', 'fallback'] },
+          fallback_reason: { type: 'string', nullable: true },
+          delay: { allOf: [{ $ref: '#/components/schemas/DelayClassification' }], nullable: true },
+          eta: { type: 'object', nullable: true },
+          location: { type: 'object', nullable: true },
+        },
+      },
       TrackingSnapshot: {
         type: 'object',
         required: [
@@ -177,6 +247,69 @@ export const openApiDocument = {
     },
   },
   paths: {
+    '/api/support/ask': {
+      post: {
+        summary: 'Ask a verified order support question',
+        security: [{ bearerAuth: [] }],
+        description:
+          'Customer owner, owning restaurant, assigned rider, or admin may ask. The model may call get_order_status, get_rider_location, get_order_eta, and classify_delay_reason with a required order_id. Every call is validated and bound to the authorized order. The server assembles the final factual answer from current reads; model prose is never authoritative. Missing key, rate limit, timeout, provider failure, invalid tool call, or iteration limit produces mode=fallback with a reason. ETA is approximate and may be unavailable.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/SupportAsk' },
+              example: {
+                order_id: '4d580171-9eb1-4a82-9fed-1afad2ef6226',
+                question: 'Where is my order?',
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Verified support answer',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/SupportAnswer' } },
+            },
+          },
+          '400': {
+            description: 'Invalid input',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+          },
+          '401': { description: 'Missing or invalid JWT' },
+          '403': { description: 'Order access denied' },
+          '404': { description: 'Order not found' },
+        },
+      },
+    },
+    '/api/support/orders/{orderId}/delay': {
+      get: {
+        summary: 'Classify an order delay for operations',
+        security: [{ bearerAuth: [] }],
+        description:
+          'Admin or owning restaurant only. Deterministic classification from order state, payment, offers, assignment, and rider heartbeat. An inferred cause is marked inferred=true; no traffic or food preparation fault is asserted. No classification rows are persisted.',
+        parameters: [
+          {
+            name: 'orderId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Delay classification',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/DelayClassification' } },
+            },
+          },
+          '400': { description: 'Invalid order ID' },
+          '401': { description: 'Missing or invalid JWT' },
+          '403': { description: 'Insufficient permissions' },
+          '404': { description: 'Order not found' },
+        },
+      },
+    },
     '/api/orders/{id}/track': {
       get: {
         summary: 'Stream authorized order tracking with Server-Sent Events',

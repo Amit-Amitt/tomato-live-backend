@@ -37,6 +37,17 @@ export const envSchema = z.object({
   ETA_PICKUP_BUFFER_SECONDS: z.coerce.number().int().min(0).max(3600).default(120),
   SSE_HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(15000),
   SSE_SNAPSHOT_REFRESH_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(15000),
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  OPENAI_MODEL: z.string().min(1).default('gpt-4o-mini'),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
+  AI_MAX_TOOL_ITERATIONS: z.coerce.number().int().min(1).max(10).default(5),
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(50).max(4000).default(500),
+  DELAY_PAYMENT_SECONDS: z.coerce.number().int().min(1).max(86400).default(600),
+  DELAY_ACCEPTANCE_SECONDS: z.coerce.number().int().min(1).max(86400).default(600),
+  DELAY_PREPARATION_SECONDS: z.coerce.number().int().min(1).max(86400).default(1800),
+  DELAY_ASSIGNMENT_SECONDS: z.coerce.number().int().min(1).max(86400).default(180),
+  DELAY_PICKUP_SECONDS: z.coerce.number().int().min(1).max(86400).default(600),
+  DELAY_DELIVERY_SECONDS: z.coerce.number().int().min(1).max(86400).default(1800),
   EVAL_MODE: z
     .enum(['true', 'false'])
     .default('false')

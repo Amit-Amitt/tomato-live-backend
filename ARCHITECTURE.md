@@ -1,5 +1,36 @@
 # Proposed architecture and database design
 
+## Phase 10 AI support and delay classification implemented 2026-12-25
+
+`POST /api/support/ask` accepts `{ "order_id": "<UUID>", "question": "Where is my order?" }` (3–1000 characters) and returns `{order_id,status,answer,mode,fallback_reason,delay,eta,location}`. The endpoint uses the existing JWT middleware and order read permissions: customer owner, owning restaurant, assigned rider, or admin. It authorizes the order before contacting OpenAI. Every tool invocation repeats the authorization and accepts only the same UUID. The independent `GET /api/support/orders/:orderId/delay` permits admins and the owning restaurant; it returns a current classification without storing a row. The challenge specifies neither a support response shape nor an operations endpoint, so these are documented additions that do not alter evaluator contracts.
+
+The official OpenAI Node SDK uses Chat Completions function tools on the configurable `OPENAI_MODEL` (`gpt-4o-mini` default). The allowlist is `get_order_status`, `get_rider_location`, `get_order_eta`, and `classify_delay_reason`. Each tool requires a strict `{order_id}` object; Zod validates arguments, the server checks the authorized UUID, and tool IDs are returned in matching tool messages. Up to `AI_MAX_TOOL_ITERATIONS` model calls are made (default 5), with at most eight calls per response. The SDK request timeout is `AI_REQUEST_TIMEOUT_MS` (default 15000), maximum completion tokens is `AI_MAX_OUTPUT_TOKENS` (default 500), and SDK automatic retries are disabled. The model selects tools and receives their structured results. The final customer text is assembled by the server from a fresh authorized read and existing tracking/ETA and classification services; model prose cannot override status or other facts. The provider interface allows deterministic test responses.
+
+`get_order_status` returns status, payment, restaurant acceptance, assignment, timestamps, and status history from PostgreSQL. `get_rider_location` uses the existing Redis heartbeat and GEO read, returning `UNASSIGNED`, `FRESH`, `STALE`, or `UNAVAILABLE` with no fabricated coordinates. `get_order_eta` reuses the Phase 9 tracking snapshot and ETA calculation, including null when unavailable. Redis failures yield unavailable location/ETA; they do not break order reads. Tool outputs omit personal profiles and credentials. Customer text and any tool free text are treated as untrusted.
+
+The classifier uses status transition age and thresholds. PLACED with an unpaid payment past `DELAY_PAYMENT_SECONDS` is `PAYMENT_PENDING`; paid PLACED past `DELAY_ACCEPTANCE_SECONDS` is `RESTAURANT_ACCEPTANCE_DELAY`; ACCEPTED past `DELAY_PREPARATION_SECONDS` is an inferred `RESTAURANT_PREPARATION_DELAY`. READY without assignment past `DELAY_ASSIGNMENT_SECONDS` is inferred `RIDER_ASSIGNMENT_DELAY`, or inferred `NO_AVAILABLE_RIDER` if prior offers expired and no pending offer exists. READY with an assignment past `DELAY_PICKUP_SECONDS` is `RIDER_OFFLINE` if the heartbeat is absent or inferred `PICKUP_DELAY` if online. PICKED_UP past `DELAY_DELIVERY_SECONDS` is inferred `DELIVERY_DELAY`. Below thresholds is `NO_DELAY`; delivered is `NO_DELAY`; cancelled or insufficient evidence is `UNKNOWN`. Each result includes evidence, elapsed seconds, threshold, inference flag, and classification time. These categories indicate operational stage delays, not verified kitchen faults or traffic conditions. No migration is needed because classifications are computed on demand.
+
+Missing API key, provider failure, rate limit, timeout, malformed or unauthorized model tool call, tool-free model reply, and loop limit produce a deterministic `mode=fallback` answer with `fallback_reason`. The response does not claim AI success. OpenAI receives only the question, order UUID, and authorized tool results. API keys and raw prompts are not logged. The support dependency does not participate in order, payment, or dispatch writes.
+
+```mermaid
+sequenceDiagram
+  participant Customer
+  participant API as Support API
+  participant PG as PostgreSQL
+  participant AI as OpenAI SDK
+  participant Redis
+  Customer->>API: POST /api/support/ask with JWT
+  API->>PG: Authenticate and authorize order
+  API->>AI: Question and allowlisted tools
+  AI-->>API: Tool calls with IDs and arguments
+  API->>PG: Reauthorize and read order/history/offers
+  API->>Redis: Read rider heartbeat and GEO when needed
+  API-->>AI: Structured results with matching call IDs
+  AI-->>API: Final completion
+  API->>PG: Fresh authorized status read
+  API-->>Customer: Server-grounded answer and mode
+```
+
 ## Real-time order tracking implemented 2026-12-25
 
 `GET /api/orders/:id/track` authenticates a Bearer JWT and applies the same order read ownership rule as `GET /api/orders/:id` before sending SSE headers. The first event is `order.snapshot`, read from PostgreSQL plus the rider's current Redis heartbeat and GEO position. Snapshots contain only the order's status, payment state, coordinates, assignment, freshness, ETA, and timestamps. No rider location is presented when the heartbeat has expired. The stream emits status, assignment, location, online, ETA, cancellation, and delivery events from differences between authoritative snapshots. Delivered and cancelled streams emit a final snapshot and close. A heartbeat comment and periodic refresh each default to 15 seconds; the JWT expiry closes longer-lived streams.

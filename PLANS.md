@@ -1,5 +1,11 @@
 # Tomato Live implementation plan
 
+## Progress: Phase 10 AI support 2026-12-25
+
+- Added authenticated `POST /api/support/ask` with `{order_id,question}` and a server-grounded response. Customer owners, owning restaurants, assigned riders, and admins follow existing order read permissions. Every model-selected tool is allowlisted, Zod-validated, and bound to the authorized order. The official OpenAI SDK runs bounded Chat Completions tool calling with configurable model, timeout, token limit, and iteration limit. The final answer uses fresh backend facts; provider and tool failures report explicit deterministic fallback.
+- Added `get_order_status`, `get_rider_location`, `get_order_eta`, and `classify_delay_reason`. Added the admin/owning-restaurant `GET /api/support/orders/:orderId/delay` operational view. Classification is on demand, based on stage timestamps, payment, offers, assignment, and heartbeat with configurable thresholds and evidence. No schema migration was needed.
+- Added OpenAPI, environment documentation, architecture sequence diagram, and real PostgreSQL/Redis integration tests with a mocked AI provider. On 2026-12-25, `npm run build`, `npm run typecheck`, and `npm run lint` passed. `npm test` passed 13 suites and 133 tests; the opt-in live AI smoke suite was skipped because it was not enabled. The 100-rider/300-order stress case assigned all 300 orders in 6,338 ms. No live provider request was made or claimed.
+
 ## Progress: Phase 9 real-time order tracking 2026-12-25
 
 - Added authenticated `GET /api/orders/:id/track` with immediate authoritative snapshot, status/assignment/location/online/ETA events, terminal close, heartbeat comments, bounded backpressure, JWT expiry close, and graceful shutdown. A shared dedicated Redis subscriber reference-counts order and assigned-rider channels; reconnect and periodic refresh repair current state after missed Pub/Sub events. The snapshot/subscription gap is closed by a second authoritative read. No SSE event IDs or historical replay are promised because Redis Pub/Sub is ephemeral.

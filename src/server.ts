@@ -51,6 +51,21 @@ async function main(): Promise<void> {
       secret: env.PAYMENT_WEBHOOK_SECRET,
       toleranceSeconds: env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
     },
+    ai: {
+      apiKey: env.OPENAI_API_KEY,
+      model: env.OPENAI_MODEL,
+      timeoutMs: env.AI_REQUEST_TIMEOUT_MS,
+      maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
+    },
+    aiMaxToolIterations: env.AI_MAX_TOOL_ITERATIONS,
+    delayThresholds: {
+      paymentSeconds: env.DELAY_PAYMENT_SECONDS,
+      acceptanceSeconds: env.DELAY_ACCEPTANCE_SECONDS,
+      preparationSeconds: env.DELAY_PREPARATION_SECONDS,
+      assignmentSeconds: env.DELAY_ASSIGNMENT_SECONDS,
+      pickupSeconds: env.DELAY_PICKUP_SECONDS,
+      deliverySeconds: env.DELAY_DELIVERY_SECONDS,
+    },
   });
   const server = createServer(app);
   let shuttingDown = false;
