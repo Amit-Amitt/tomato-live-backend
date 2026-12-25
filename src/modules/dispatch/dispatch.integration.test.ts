@@ -530,6 +530,39 @@ describe('asynchronous dispatch with PostgreSQL, Redis and BullMQ', () => {
     await assertInvariants();
   });
 
+  it('releases rider capacity once under concurrent duplicate delivery requests', async () => {
+    const f = await fixture(1);
+    await dispatch.dispatchOrder(f.order.id);
+    const offer = await prisma.dispatchOffer.findFirstOrThrow({
+      where: { orderId: f.order.id, status: 'PENDING' },
+    });
+    const assignedRider = f.nearby[0]!;
+    await offers.accept(assignedRider.id, offer.id);
+    await request(app)
+      .post(`/api/orders/${f.order.id}/status`)
+      .set('Authorization', `Bearer ${assignedRider.token}`)
+      .send({ status: 'PICKED_UP' })
+      .expect(200);
+    const delivered = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        request(app)
+          .post(`/api/orders/${f.order.id}/status`)
+          .set('Authorization', `Bearer ${assignedRider.token}`)
+          .send({ status: 'DELIVERED' }),
+      ),
+    );
+    expect(delivered.map((result) => result.status)).toEqual(Array(12).fill(200));
+    expect(
+      await prisma.orderStatusHistory.count({
+        where: { orderId: f.order.id, toStatus: 'DELIVERED' },
+      }),
+    ).toBe(1);
+    expect(
+      (await prisma.rider.findUniqueOrThrow({ where: { id: assignedRider.id } })).assignedCapacity,
+    ).toBe(0);
+    await assertInvariants();
+  });
+
   it('keeps one assignment and capacity under concurrent accepts and dispatch jobs', async () => {
     const f = await fixture(3);
     await Promise.all(Array.from({ length: 12 }, () => dispatch.dispatchOrder(f.order.id)));

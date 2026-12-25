@@ -1,6 +1,6 @@
 # Requirement-to-test mapping
 
-This maps the full challenge to verification. Foundation and database constraint tests have been run; business behavior tests remain planned. Actual results are recorded in `PLANS.md`.
+This maps the full challenge to verification. Phase 11 local results are recorded in `PLANS.md`, `docs/REQUIREMENT_MATRIX.md`, and `reports/simulation-summary.md`.
 
 | ID | Requirement / contract | Verification |
 | --- | --- | --- |
@@ -22,9 +22,9 @@ This maps the full challenge to verification. Foundation and database constraint
 | M7 | Grounded support and delay reason | `support.integration.test.ts` uses real PostgreSQL/Redis and a mocked provider for JWT/ownership, input, order/status/location/ETA/classification tools, multi-tool IDs, unknown/malformed/cross-order calls, prompt injection, iteration bound, provider fallback, terminal states, threshold boundary, unknown evidence, and operational permissions. Classifications are computed on demand; no persisted ops row is claimed. |
 | Contract | Exact evaluator hooks | Snapshot/contract tests for `POST /api/eval/actors` request and token-bearing response, flag off behavior, exact `GET /api/riders/:id/offers` snake_case shape, order `id/status/total`, webhook header/body, `/docs` route. |
 | G1 | Dispatch race coverage | Repeated randomized concurrent offer/accept/expire/job replay tests against real PostgreSQL and Redis; check DB invariants after each run. |
-| G2 | 200-order/100-moving-rider simulator | Script runs against local Compose with signed fixture actors, periodic pings, payment events, status changes, and summary of assignments, latency, capacity, and violations. |
+| G2 | 200-order/100-moving-rider simulator | `scripts/simulate.ts` STANDARD profile executed on isolated local services; all 200 orders delivered in 12.00 seconds, with zero audited violations. EVALUATOR also delivered 300/300 in 12.01 seconds within the 120-second window. Reports include HTTP and dispatch latency percentiles. |
 | Bonus | Batching, surge, rate limiting | Only if implemented: two-order route/capacity tests, scoring tests, and 429/window/auth tests. |
-| Engineering | Docs and deployment | OpenAPI schema validation and required-path assertions; clean Compose build/start, migrations, health checks, API/worker restart and outbox recovery smoke test. |
+| Engineering | Docs and deployment | `evaluator-contract.e2e.test.ts` exercises the required API surface through delivery, SSE, support and an API application restart; `dispatch.integration.test.ts` covers worker restart and outbox recovery. Build, typecheck, lint and full Jest are run locally. Deployment and public repository checks remain open. |
 | Database schema | Assignment and capacity constraints | PostgreSQL integration tests for one PENDING offer/order, one assignment/order, trigger-maintained reserved and assigned capacity, direct counter edit rejection, and over-capacity rejection. |
 | Database schema | Payment, replay, history, and values | PostgreSQL integration tests for unique webhook IDs, customer-scoped idempotency, one successful payment/order, amount and coordinate checks, late-offer acceptance, status history, and transactional outbox writes. |
 

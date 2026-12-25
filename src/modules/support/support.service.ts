@@ -5,6 +5,8 @@ import { supportSystemPrompt } from './support.prompt';
 import { supportToolDefinitions, SupportTools } from './support.tools';
 import type { AiMessage, AiProvider, SupportAsk, ToolName } from './support.types';
 
+type StatusFact = { status: string; payment_status: string; rider_assigned: boolean };
+
 export class SupportService {
   constructor(
     private readonly tools: SupportTools,
@@ -14,13 +16,9 @@ export class SupportService {
 
   async ask(input: SupportAsk, actor: Principal) {
     // Authorize before sending either the question or order identifier to the provider.
-    const status = (await this.tools.execute('get_order_status', input.order_id, actor)) as {
-      status: string;
-      payment_status: string;
-      rider_assigned: boolean;
-    };
+    await this.tools.execute('get_order_status', input.order_id, actor);
     const wantsDelay = /\b(late|delay|slow|waiting|why)\b/i.test(input.question);
-    const facts: Record<string, unknown> = { get_order_status: status };
+    let verifiedToolCalls = 0;
     const messages: AiMessage[] = [
       { role: 'system', content: supportSystemPrompt },
       {
@@ -35,7 +33,7 @@ export class SupportService {
         const response = await this.provider.complete(messages, supportToolDefinitions);
         if (!response.toolCalls.length) {
           // A tool-free response is not trusted as a factual source.
-          completed = response.content !== null && Object.keys(facts).length > 1;
+          completed = response.content !== null && verifiedToolCalls > 0;
           if (!completed) fallbackReason = 'NO_VERIFIED_TOOL_CALLS';
           break;
         }
@@ -63,7 +61,7 @@ export class SupportService {
           if (args.order_id !== input.order_id)
             throw new AppError(502, 'AI_TOOL_ERROR', 'AI tool order mismatch');
           const result = await this.tools.execute(call.name as ToolName, input.order_id, actor);
-          facts[call.name] = result;
+          verifiedToolCalls++;
           messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
         }
         if (iteration === this.maxIterations - 1) fallbackReason = 'TOOL_ITERATION_LIMIT';
@@ -82,7 +80,7 @@ export class SupportService {
       'get_order_status',
       input.order_id,
       actor,
-    )) as typeof status;
+    )) as StatusFact;
     let delay: unknown = null;
     if (wantsDelay)
       delay = await this.tools.execute('classify_delay_reason', input.order_id, actor);

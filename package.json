@@ -5,6 +5,12 @@
   "main": "dist/server.js",
   "scripts": {
     "test": "jest --runInBand",
+    "test:unit": "jest --runInBand --runTestsByPath src/config/env.test.ts src/modules/payments/payment.signature.test.ts src/modules/tracking/eta.service.test.ts",
+    "test:integration": "jest --runInBand --testPathPattern=integration.test.ts",
+    "test:e2e": "jest --runInBand --runTestsByPath src/test/evaluator-contract.e2e.test.ts",
+    "test:concurrency": "jest --runInBand --runTestsByPath src/modules/orders/order.integration.test.ts src/modules/payments/payment.integration.test.ts src/modules/dispatch/dispatch.integration.test.ts",
+    "test:contracts": "jest --runInBand --runTestsByPath src/test/evaluator-contract.e2e.test.ts src/modules/actors/eval.integration.test.ts src/app.test.ts",
+    "simulate": "tsx scripts/simulate.ts",
     "dev": "tsx watch src/server.ts",
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node dist/server.js",

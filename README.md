@@ -1,6 +1,6 @@
 # Tomato Live backend
 
-The backend provides authentication, evaluation actors, orders, signed payments, rider locations, asynchronous dispatch, and live order tracking. Support remains planned in `ARCHITECTURE.md`.
+The backend provides authentication, evaluation actors, orders, signed payments, rider locations, asynchronous dispatch, live order tracking, and AI-assisted support.
 
 ## Requirements
 
@@ -30,14 +30,19 @@ npm run start:worker
 
 ## Checks
 
-Start PostgreSQL and Redis with `docker compose up -d` before running the full test suite; database constraint tests use a real PostgreSQL connection and roll back their fixtures.
-Set `TEST_DATABASE_URL` to a separate migrated database before running Jest. The test setup rejects the development database path; it never resets development data. For local Compose, create `tomato_live_test` and run `DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy`.
+Start PostgreSQL and Redis with `docker compose up -d` before running the full test suite; integration tests use real PostgreSQL and Redis.
+Set `TEST_DATABASE_URL` to a separate migrated local database with `test` in its name before running Jest. The test setup rejects the development database path, nonlocal services, production mode, and a Redis database equal to development; it never resets development data. `TEST_REDIS_URL` defaults to `redis://localhost:6379/1`, while local development uses Redis database 0. For local Compose, create `tomato_live_test` and run `DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy`.
 
 ```sh
 npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:unit
+npm run test:integration
+npm run test:e2e
+npm run test:concurrency
+npm run test:contracts
 ```
 
 Configuration is validated at startup. `DATABASE_URL`, `REDIS_URL`, and a `JWT_SECRET` of at least 32 characters are required. `JWT_EXPIRES_IN_SECONDS` defaults to 3600. `EVAL_MODE` defaults to false and must be true on the evaluator deployment to expose `POST /api/eval/actors`. Keep secrets in `.env` or deployment secret storage, never in Git. Public registration creates only customers; evaluation actors have no password and use issued JWTs.
@@ -111,3 +116,20 @@ curl -N -H "Authorization: Bearer $TRACKING_JWT" \
 ```
 
 For a terminal client, use `npm run tracking:watch -- --order-id ORDER_UUID --base-url http://localhost:3000` with `TRACKING_JWT` supplied through the environment. The script prints events, coordinates, and ETA without printing the token, and exits on SIGINT. In browser code, use `fetch(url, { headers: { Authorization: 'Bearer ' + token } })` and read `response.body` as an SSE stream. Native `EventSource` cannot set this header; tokens are not accepted in the query string.
+
+## Phase 11 contract tests and load simulation
+
+`docs/REQUIREMENT_MATRIX.md` maps each mandatory requirement and exact evaluator endpoint to source and executed tests. The complete evaluator lifecycle test uses public HTTP routes, a real BullMQ worker, PostgreSQL, Redis, SSE and ETA, plus a mocked AI provider. `src/test/invariants.ts` checks a consistent PostgreSQL snapshot after simulation. The simulator writes lifecycle changes only through HTTP; its Prisma connection is read-only for audit and latency measurements.
+
+The simulator has `SMOKE` (10 orders/5 riders), `STANDARD` (200/100), `EVALUATOR` (300/100 within a fixed 120-second window), `EXPIRATION` (a rider ignores a real 30-second offer), `OFFLINE` (selected riders stop GPS updates for more than the real 60-second heartbeat), and `RECOVERY` (a managed worker is stopped and restarted). It accepts `--orders`, `--riders`, `--restaurants`, `--customers`, `--concurrency`, `--duration-seconds` except EVALUATOR, `--gps-interval-ms`, `--preparation-ms`, `--seed`, `--base-url`, and `--report-dir`. Defaults use 5-second GPS pings and rider capacity 2. The seed controls simulator choices and movement; `/api/eval/actors` randomizes its own initial coordinates.
+
+For each profile, create and migrate a **new local test database** and use a separate nonzero Redis database. Start the compiled API and worker with that database URL, Redis URL, `EVAL_MODE=true`, and `PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test`. In the simulator terminal, keep the ordinary `DATABASE_URL` and `REDIS_URL` pointing to development and set separate simulation targets:
+
+```sh
+SIMULATION_DATABASE_URL='postgresql://tomato:tomato_dev@localhost:5432/tomato_live_phase11_standard?schema=public' \
+SIMULATION_REDIS_URL='redis://localhost:6379/3' \
+PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test \
+npm run simulate -- --profile STANDARD --base-url http://127.0.0.1:3001
+```
+
+Use `--profile RECOVERY --manage-worker` only when there is no separately running worker for that profile. The simulator rejects a development database, a nonlocal database, and Redis database 0. It emits per-profile JSON and Markdown in `reports/`; `reports/simulation-summary.md` records the actual Phase 11 results. Reports include counts, unfinished orders, HTTP status distribution, request latency p50/p95/p99, offer creation and confirmed assignment latency, retries, GPS success, queue backlog, and invariant violations. A nonpassing audit or incomplete workload exits nonzero. The local results are single-host measurements; they do not establish deployed or multi-host performance. The optional live AI smoke test remains opt-in.

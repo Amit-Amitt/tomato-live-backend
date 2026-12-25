@@ -1,0 +1,111 @@
+{
+  "timestamp": "2026-12-25T05:34:20.658Z",
+  "git": "4598c57",
+  "working_tree": "dirty",
+  "environment": {
+    "database": "tomato_live_phase11",
+    "redis_db": "2",
+    "base_url": "http://127.0.0.1:3001",
+    "node": "v24.15.0"
+  },
+  "parameters": {
+    "profile": "SMOKE",
+    "orders": 10,
+    "riders": 5,
+    "restaurants": 1,
+    "customers": 10,
+    "duration_seconds": 45,
+    "concurrency": 5,
+    "gps_interval_ms": 5000,
+    "seed": 11025,
+    "preparation_ms": 100,
+    "managed_worker": false
+  },
+  "duration_ms": 1388.88,
+  "counts": {
+    "requested": 10,
+    "created": 10,
+    "paid": 10,
+    "ready": 10,
+    "assigned": 10,
+    "picked_up": 10,
+    "delivered": 10,
+    "cancelled": 0,
+    "unassigned": 0,
+    "unfinished": 0
+  },
+  "failed_requests": 0,
+  "http_status_distribution": {
+    "200": 92,
+    "201": 10
+  },
+  "requests_per_second": 73.44,
+  "api_latency": {
+    "count": 102,
+    "average_ms": 21.93,
+    "p50_ms": 22.05,
+    "p95_ms": 32.92,
+    "p99_ms": 62.69,
+    "max_ms": 66.83
+  },
+  "offer_creation_latency": {
+    "count": 10,
+    "average_ms": 574.6,
+    "p50_ms": 541,
+    "p95_ms": 690,
+    "p99_ms": 690,
+    "max_ms": 690
+  },
+  "dispatch_assignment_latency": {
+    "count": 10,
+    "average_ms": 791.9,
+    "p50_ms": 737,
+    "p95_ms": 920,
+    "p99_ms": 920,
+    "max_ms": 920
+  },
+  "offer_acceptance_latency": {
+    "count": 10,
+    "average_ms": 23.35,
+    "p50_ms": 17.14,
+    "p95_ms": 32.09,
+    "p99_ms": 32.09,
+    "max_ms": 32.09
+  },
+  "offer_expiration_count": 0,
+  "dispatch_retry_count": 0,
+  "gps": {
+    "successful": 5,
+    "failed": 0,
+    "success_rate": 1
+  },
+  "queue_backlog": {
+    "waiting": 0,
+    "active": 0,
+    "delayed": 10,
+    "failed": 0
+  },
+  "invariants": {
+    "checkedOrders": 10,
+    "checkedRiders": 5,
+    "doubleAssignments": 0,
+    "duplicatePendingOffers": 0,
+    "capacityViolations": 0,
+    "counterMismatches": 0,
+    "terminalActiveOffers": 0,
+    "unpaidAdvancedOrders": 0,
+    "duplicateSuccessfulPayments": 0,
+    "invalidTransitions": 0,
+    "orphanRecords": 0,
+    "violations": []
+  },
+  "profile_checks": {},
+  "limitations": [
+    "Actor coordinates are randomized by the evaluation endpoint; seed controls simulator choices and movement.",
+    "Queue job counts include delayed expiration jobs until they complete."
+  ],
+  "result": "PASS",
+  "failed_workflow_steps": 0,
+  "http_error_responses": 0,
+  "network_errors": 0
+}
