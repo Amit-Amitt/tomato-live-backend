@@ -1,6 +1,6 @@
-# Phase 11 requirement coverage matrix
+# Requirement coverage matrix (Phase 13 audit)
 
-Source of truth: `PROBLEM_STATEMENT.md`. Status below refers to the local isolated PostgreSQL/Redis test and simulation runs on 2026-12-25. A source file or test name alone is not treated as a pass; the command results are recorded in `PLANS.md` and `reports/`.
+Source of truth: `PROBLEM_STATEMENT.md`. Status below refers to local isolated PostgreSQL/Redis test and simulation runs on 2026-12-25, plus the Phase 13 audit recorded in `PLANS.md`. A source file or test name alone is not treated as a pass.
 
 | ID | Endpoint or implementation | Main source | Executed automated verification | Remaining gap | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -32,3 +32,14 @@ Source of truth: `PROBLEM_STATEMENT.md`. Status below refers to the local isolat
 | `GET /docs` | Swagger/OpenAPI UI | `app.test.ts`, `evaluator-contract.e2e.test.ts` |
 
 The simulator performs order lifecycle writes only through public HTTP APIs. Its separate read-only Prisma connection audits committed state and computes offer and assignment latencies from PostgreSQL timestamps. Test Jest processes use `TEST_DATABASE_URL` and Redis database 1; the six reported profiles use dedicated local databases and Redis databases 2–8. The simulator refuses the development database or Redis database 0.
+
+## Phase 13 final audit
+
+| Check | Result | Remaining blocker |
+| --- | --- | --- |
+| Evaluator routes/shapes, JWT ownership, validation/error envelope, webhook HMAC/replay, dispatch/capacity, SSE, and AI tool authorization | Source review and full local suite: 15 suites, 144 passed, 1 opt-in live AI test skipped. Phase 12 evaluator simulation delivered 300/300 with zero HTTP 429 and zero audited invariant violations. | No deployed evaluator run; live AI provider call unverified. |
+| Rate limiting compatibility | Fixed case/trailing-slash route variants bypassing auth and AI buckets; regression test passed. | None locally. |
+| Evaluation mode and production lifecycle | Compiled API and worker started against isolated test services; `/health` returned 200, enabled eval route returned validation 400 for `{}`, both processes exited 0 on SIGTERM. Flag-disabled behavior covered by contract tests. | Deployment configuration unverified. |
+| Tracked files and Git history | Scanned tracked files and 222 historical source blobs for common key/token/private-key patterns; no unintended credentials found. The evaluator webhook test secret and local example database password are documented test values. | Pattern scan is not a guarantee against unknown secret formats. |
+| `npm audit --omit=dev` | Four high, zero critical: `prisma` → `@prisma/config` → `deepmerge-ts`/`effect`. `prisma` is a dev dependency retained through the Prisma Client optional peer relationship; npm proposes a major Prisma upgrade. | Major-version compatibility work deferred; no forced upgrade in this phase. |
+| Final checks | `npm test -- --silent`, `npm run build`, `npm run typecheck`, and `npm run lint` passed. | None locally. |

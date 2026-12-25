@@ -26,6 +26,8 @@ return {count, ttl}
 `;
 
 function category(method: string, path: string): 'auth' | 'ai' | 'general' | null {
+  // Express routes are case insensitive and accept a trailing slash by default.
+  path = path.toLowerCase().replace(/\/+$/, '') || '/';
   if (method === 'POST' && (path === '/api/auth/login' || path === '/api/auth/register'))
     return 'auth';
   if (path === '/api/eval/actors' || path === '/api/payments/webhook') return null;

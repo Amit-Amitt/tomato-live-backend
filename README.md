@@ -8,6 +8,8 @@ The backend provides authentication, evaluation actors, orders, signed payments,
 - npm 11
 - Docker with Compose for local PostgreSQL and Redis
 
+For Railway, run the API and dispatch worker as separate services from this repository. See [the deployment guide](docs/DEPLOYMENT.md) for exact build/start commands, migration order, private variables, healthchecks, and SSE verification.
+
 ## Run locally
 
 ```sh

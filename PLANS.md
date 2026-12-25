@@ -1,5 +1,18 @@
 # Tomato Live implementation plan
 
+## Progress: Phase 14 Railway deployment preparation 2026-12-25
+
+- Added `docs/DEPLOYMENT.md` with two services from the same repository, shared private PostgreSQL/Redis references, Node 24/npm 11, build/start commands, one API pre-deploy `prisma migrate deploy`, disabled autodeploy and manual API-before-worker release order, variables, health/docs/SSE checks, and evaluator-only environment settings. No deployment was performed.
+- Declared Node/npm engines, made the API bind `0.0.0.0:$PORT` explicitly, and enabled IPv4/IPv6 DNS lookup for ioredis on Railway private networking. No API contract or schema changed.
+- `npm run build` and `npm run typecheck` passed. `npm run db:deploy` against the isolated local test database found seven applied migrations and no pending migrations. A production-mode smoke run used `npm start` and `npm run start:worker`: `/health` and `/docs` returned 200, eval actors returned 200 with `EVAL_MODE=true`, an authenticated SSE snapshot crossed a local reverse proxy with `text/event-stream` and `X-Accel-Buffering: no`, the worker remained running after API shutdown, and both processes logged SIGTERM shutdown. Railway-side behavior and real AI provider access remain unverified.
+
+## Progress: Phase 13 final security and requirement audit 2026-12-25
+
+- Reviewed the exact evaluator contracts, role/ownership checks, raw-body webhook HMAC and event replay handling, dispatch transactions/capacity constraints, validation/error envelope, AI tool authorization/provider wiring, evaluation configuration, rate limiting, and API/worker startup and shutdown against `PROBLEM_STATEMENT.md`, the requirement matrix, and simulation reports.
+- Confirmed and fixed one high-priority rate-limit bypass: Express accepts mixed-case and trailing-slash route variants, while the limiter previously used exact path matching. The limiter now normalizes those paths; a regression test covers auth and AI buckets. No other production code was changed.
+- `npm test -- --silent`: 15 suites and 144 tests passed; one opt-in live AI smoke test skipped. `npm run build`, `npm run typecheck`, and `npm run lint` passed. The first test attempt lacked local database/socket access; after starting local Compose services, the suite passed with socket access. A compiled production-mode API and worker started against isolated test services; `/health` returned 200, the enabled eval route returned validation 400 for an invalid body, and both processes exited 0 on SIGTERM.
+- Scanned tracked files and 222 historical source blobs for common private-key, token, and credential patterns. No unintended secret was found; documented local example credentials and the evaluator webhook test secret remain public test values. `npm audit --omit=dev` reported four high and zero critical advisories in the Prisma CLI/config dependency chain (`deepmerge-ts` and `effect`). The suggested fix is a major Prisma upgrade, deferred for separate compatibility testing; no forced audit fix was used. Live provider operation, deployment settings, and deployed performance remain unverified.
+
 ## Progress: Phase 11 integration, concurrency and load verification 2026-12-25
 
 - Added `docs/REQUIREMENT_MATRIX.md`, a real PostgreSQL/Redis/BullMQ evaluator lifecycle and contract test, reusable repeatable-read invariant audit, concurrent duplicate delivery test, isolated Redis test database, and named npm test scripts. A lifecycle test found and fixed a Phase 10 bug where a single valid `get_order_status` model tool call was incorrectly marked fallback.

@@ -131,6 +131,24 @@ describe('distributed Redis rate limiting', () => {
       .expect(401);
   });
 
+  it('counts Express case and trailing-slash variants in the same auth and AI buckets', async () => {
+    const app = appWith(config({ authLimit: 1, aiLimit: 1, generalLimit: 10 }));
+    const body = { email: 'missing@rate.test', password: 'wrong' };
+    await request(app).post('/api/auth/login').send(body).expect(401);
+    await request(app).post('/API/AUTH/LOGIN/').send(body).expect(429);
+    const actor = await customer();
+    await request(app)
+      .post('/api/support/ask')
+      .set('Authorization', bearer(actor.token))
+      .send({})
+      .expect(400);
+    await request(app)
+      .post('/API/SUPPORT/ASK/')
+      .set('Authorization', bearer(actor.token))
+      .send({})
+      .expect(429);
+  });
+
   it('applies the stricter AI bucket independently of the general bucket', async () => {
     const app = appWith(config({ generalLimit: 1, aiLimit: 1 }));
     const actor = await customer();

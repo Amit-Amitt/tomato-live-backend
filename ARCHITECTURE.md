@@ -1,5 +1,9 @@
 # Proposed architecture and database design
 
+## Phase 14 Railway process layout
+
+One repository and build produce two persistent Railway services: `api` runs `npm start` and exposes HTTP/SSE, while `worker` runs `npm run start:worker` without a public port. Both use the same private PostgreSQL and Redis reference URLs. The API's single `npm run db:deploy` pre-deploy command applies migrations before the new API starts; manual release order updates the API before the worker because independently triggered GitHub deployments have no cross-service ordering guarantee. Node 24/npm 11 are declared in `package.json`. The API binds `0.0.0.0:$PORT`; Redis clients permit IPv4/IPv6 private-host lookup. SSE uses flushed headers, no-transform/no-buffering hints, and periodic heartbeats. See [deployment steps](docs/DEPLOYMENT.md).
+
 ## Phase 11 verification architecture implemented 2026-12-25
 
 Jest keeps the established module-local suites. `src/test/evaluator-contract.e2e.test.ts` adds one complete public HTTP lifecycle with real PostgreSQL, Redis, BullMQ, outbox publication, SSE, ETA, and a mocked external AI provider. It then reconstructs the API application and verifies committed order state survives. `src/test/invariants.ts` reads a repeatable-read PostgreSQL snapshot and checks assignment and pending-offer uniqueness, capacity limits and counter agreement, terminal offers, payment gating and duplicate success, legal status history, and referenced rows. The full simulator uses public HTTP APIs for all lifecycle writes; it uses a separate read-only Prisma connection for timing and invariant audits. The dispatch worker remains a separate process in load runs.

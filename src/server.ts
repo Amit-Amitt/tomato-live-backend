@@ -104,7 +104,9 @@ async function main(): Promise<void> {
 
   try {
     await Promise.all([prisma.$connect(), redis.connect()]);
-    server.listen(env.PORT, () => logger.info({ port: env.PORT }, 'API listening'));
+    server.listen(env.PORT, '0.0.0.0', () =>
+      logger.info({ host: '0.0.0.0', port: env.PORT }, 'API listening'),
+    );
   } catch (error) {
     clearInterval(cleanupTimer);
     logger.fatal({ err: error }, 'API startup failed');
