@@ -58,6 +58,12 @@ export function createApp(
     app.use('/api/payments/webhook', paymentRouter(dependencies.prisma, dependencies.webhook));
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter(checks));
+  
+  // Redirect root URL to Swagger documentation
+  app.get('/', (_req, res) => {
+    res.redirect(302, '/docs/');
+  });
+
   if (dependencies) {
     if (dependencies.rateLimit)
       app.use(rateLimit(dependencies.redis, dependencies.tokens, dependencies.rateLimit));
