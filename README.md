@@ -1,3 +1,26 @@
+## Live Deployment
+
+| Resource | URL |
+|---|---|
+| Backend API | https://tomato-live-backend-production-5c00a1e1.up.railway.app |
+| Swagger Documentation | https://tomato-live-backend-production-5c00a1e1.up.railway.app/docs |
+| Health Check | https://tomato-live-backend-production-5c00a1e1.up.railway.app/health |
+
+## Evaluation
+
+The backend is deployed on Railway with
+PostgreSQL, Redis and a separate BullMQ worker.
+
+Evaluation mode is enabled.
+
+The repository includes API documentation,
+integration tests, concurrency tests,
+simulation scripts and benchmark reports.
+
+The frontend source code is included in the
+repository but is not deployed. All mandatory
+backend APIs are independently accessible.
+
 # Tomato Live backend
 
 The backend provides authentication, evaluation actors, orders, signed payments, rider locations, asynchronous dispatch, live order tracking, and AI-assisted support.
